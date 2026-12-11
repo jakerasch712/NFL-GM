@@ -1,20 +1,16 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { OFFENSIVE_PLAYS, TEAMS_DB, MOCK_PLAYERS } from '../constants';
-import { SCHEDULE_2027 } from '../schedule';
 import { Play, GameEvent, Player, Position, AppView, HighlightPackage, HeadCoachProfile, PlayerComposureLevel, SidelineReactionType, SidelineConferenceLog, LastGameResult } from '../types';
 import { POST_GAME_PRESS_QUESTIONS } from '../data/hc09Data';
 import { Play as PlayIcon, Clock, ShieldAlert, Wind, ChevronUp, CloudRain, Sun, Zap, Activity, Trophy, BarChart2, Award, ListFilter, RotateCcw, Video, Film, Sparkles, Radio, Tv, Maximize2, RefreshCw, Thermometer, CloudSnow, Shield, Flag, MessageSquare, Headphones, Flame, AlertOctagon, CheckCircle2, UserCheck, HelpCircle, Brain } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { parseSimCalibration } from '../engine/simCalibration';
-import simCalibrationJson from '../data/snapshots/sim-calibration.json';
+import { CALIBRATION } from '../engine/calibrationData';
 import { createGame, stepGame, SIM_TUNING, GameState, SimContext, createRng } from '../engine/sim';
 import {
   addEventToStats, adjustUnits, awardChallenge, buildMatchContext, coachBonusPoints, COMPOSURE_RATING_POINTS, emptySideStats,
   leagueUnits, playToCall, toGameEvent, winProbability
 } from '../engine/sim/session';
 
-// The calibration ships with the app so a match works offline. It is validated once at load.
-const CALIBRATION = parseSimCalibration(simCalibrationJson);
 
 export interface WeatherConfig {
   type: 'Clear' | 'Snow' | 'Windy' | 'Rain' | 'Dome';
@@ -86,7 +82,17 @@ const WEATHER_PRESETS: Record<string, WeatherConfig> = {
   }
 };
 
+/** The scheduled game this screen plays. It comes from the season, so the opponent and the site are never guessed here. */
+export interface MatchFixture {
+  year: number;
+  opponentId: string;
+  /** True when the player's team hosts. Away games and neutral sites carry no home rating bonus (see buildContext). */
+  isHome: boolean;
+  neutral: boolean;
+}
+
 interface MatchSimProps {
+  fixture: MatchFixture;
   selectedTeamId: string;
   currentWeek?: number;
   allPlayers: Player[];
@@ -129,7 +135,8 @@ const normalizeTeamCode = (code: string) => {
   return c;
 };
 
-const MatchSim: React.FC<MatchSimProps> = ({ 
+const MatchSim: React.FC<MatchSimProps> = ({
+  fixture, 
   selectedTeamId, 
   currentWeek = 1, 
   allPlayers, 
@@ -193,22 +200,8 @@ const MatchSim: React.FC<MatchSimProps> = ({
   // Detailed Match Statistics State
   const [matchStats, setMatchStats] = useState({ home: emptySideStats(), away: emptySideStats() });
 
-  useEffect(() => {
-    // Find opponent from schedule for currentWeek or upcoming
-    const normTeam = normalizeTeamCode(selectedTeamId);
-    const nextMatch = SCHEDULE_2027.find(m => 
-      m.week === currentWeek && (normalizeTeamCode(m.homeTeamId) === normTeam || normalizeTeamCode(m.awayTeamId) === normTeam)
-    ) || SCHEDULE_2027.find(m => 
-      m.week >= currentWeek && (normalizeTeamCode(m.homeTeamId) === normTeam || normalizeTeamCode(m.awayTeamId) === normTeam)
-    );
-
-    if (nextMatch) {
-      const oppId = normalizeTeamCode(nextMatch.homeTeamId) === normTeam ? nextMatch.awayTeamId : nextMatch.homeTeamId;
-      setOpponentTeamId(oppId);
-    } else {
-      setOpponentTeamId(Object.keys(teams).find(id => normalizeTeamCode(id) !== normTeam) || 'KC');
-    }
-  }, [selectedTeamId, currentWeek, teams]);
+  // The opponent is whoever the season schedule says.
+  useEffect(() => { setOpponentTeamId(fixture.opponentId); }, [fixture.opponentId]);
   
   const [activeWeatherPreset, setActiveWeatherPreset] = useState<WeatherConfig>(WEATHER_PRESETS['Clear']);
   const [gameState, setGameState] = useState({
@@ -377,7 +370,11 @@ const MatchSim: React.FC<MatchSimProps> = ({
     };
     return buildMatchContext({
       cal: CALIBRATION, homeId: selectedTeamId, awayId: opponentTeamId, homeUnits: adjust(selectedTeamId, true), awayUnits: adjust(opponentTeamId, false),
-      leagueAverage: flat, weather: gameState.weather || activeWeatherPreset
+      leagueAverage: flat, weather: gameState.weather || activeWeatherPreset,
+      // The engine's home side is always the player's team on this screen. The home rating bonus is therefore only
+      // right when the player hosts at a real home site; away and neutral games get no bonus at all (known gap:
+      // an away game is not tilted toward the host).
+      tuning: fixture.isHome && !fixture.neutral ? undefined : { ...SIM_TUNING, homeFieldRatingBonus: 0 }
     });
   };
 
@@ -385,7 +382,7 @@ const MatchSim: React.FC<MatchSimProps> = ({
   const engineRef = useRef<GameState | null>(null);
   useEffect(() => {
     if (!opponentTeamId) return;
-    const state = createGame(`${selectedTeamId}/${opponentTeamId}/w${currentWeek}`, buildContext({ ballOn: 25, down: 1, distance: 10 }));
+    const state = createGame(`${fixture.year}/${selectedTeamId}/${opponentTeamId}/w${currentWeek}`, buildContext({ ballOn: 25, down: 1, distance: 10 }));
     engineRef.current = state;
     syncFromEngine(state);
   }, [opponentTeamId, selectedTeamId, currentWeek]);
@@ -445,27 +442,7 @@ const MatchSim: React.FC<MatchSimProps> = ({
 
   // Saves career records and finishes session
   const saveAndExitGame = () => {
-    // 1. Update team Standings / W-L record
-    setTeams(prev => {
-      const nextTeams = { ...prev };
-      const homeTeam = nextTeams[selectedTeamId];
-      const awayTeam = nextTeams[opponentTeamId];
-      if (homeTeam && awayTeam) {
-        const [hw, hl, ht] = homeTeam.record.split('-').map(Number);
-        const [aw, al, at] = awayTeam.record.split('-').map(Number);
-        if (gameState.homeScore > gameState.awayScore) {
-          homeTeam.record = `${hw + 1}-${hl}-${ht}`;
-          awayTeam.record = `${aw}-${al + 1}-${at}`;
-        } else if (gameState.awayScore > gameState.homeScore) {
-          homeTeam.record = `${hw}-${hl + 1}-${ht}`;
-          awayTeam.record = `${aw + 1}-${al}-${at}`;
-        } else {
-          homeTeam.record = `${hw}-${hl}-${ht + 1}`;
-          awayTeam.record = `${aw}-${al}-${at + 1}`;
-        }
-      }
-      return nextTeams;
-    });
+    // 1. The W-L record is not written here: the season stores the score (App) and every record is derived from it.
 
     // 2. Accumulate simulated stats into active Player profiles
     setAllPlayers(prev => {
@@ -536,7 +513,7 @@ const MatchSim: React.FC<MatchSimProps> = ({
         userScore: gameState.homeScore,
         opponentScore: gameState.awayScore,
         userWon: isWin,
-        isHome: true,
+        isHome: fixture.isHome,
         gameNarrative: isWin 
           ? `Resolute ${gameState.homeScore}-${gameState.awayScore} victory over ${oppTeam.city} ${oppTeam.name}.`
           : `Disappointing ${gameState.awayScore}-${gameState.homeScore} defeat against ${oppTeam.city} ${oppTeam.name}.`,
@@ -1099,7 +1076,7 @@ const MatchSim: React.FC<MatchSimProps> = ({
                           userScore: gameState.homeScore,
                           opponentScore: gameState.awayScore,
                           userWon: isWin,
-                          isHome: true,
+                          isHome: fixture.isHome,
                           gameNarrative: isWin 
                             ? `Resolute ${gameState.homeScore}-${gameState.awayScore} victory over ${oppTeam.city} ${oppTeam.name}.`
                             : `Disappointing ${gameState.awayScore}-${gameState.homeScore} defeat against ${oppTeam.city} ${oppTeam.name}.`,

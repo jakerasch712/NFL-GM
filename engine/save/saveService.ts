@@ -1,6 +1,7 @@
 import { SaveStore } from './store';
 import { FranchiseState, SAVE_SCHEMA_VERSION, SaveError, SaveGame, SaveKind, SaveMeta } from './types';
 import { validateState } from './codec';
+import { migrateState } from './migrations';
 
 export const AUTOSAVE_ID = 'autosave';
 export const AUTOSAVE_PREVIOUS_ID = 'autosave-previous';
@@ -58,8 +59,10 @@ export function createSaveService(store: SaveStore, now: () => Date = () => new 
     async load(id) {
       const save = await store.get(id);
       if (!save) throw new SaveError('storage', 'That save no longer exists');
-      validateState(save.state);
-      return save;
+      // A save written by an older build is brought forward on the way out; the stored copy is left as it was.
+      const state = migrateState(save.state, save.meta.schemaVersion);
+      validateState(state);
+      return { meta: { ...save.meta, schemaVersion: SAVE_SCHEMA_VERSION }, state };
     },
 
     async importSave(save) {

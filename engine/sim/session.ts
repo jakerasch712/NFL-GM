@@ -7,7 +7,7 @@ import { GameEvent, Play, Player, PlayerComposureLevel } from '../../types';
 import { SimCalibration } from '../simCalibration';
 import { createSimContext } from './index';
 import { clamp } from './rng';
-import { SIM_TUNING, TeamUnits } from './tuning';
+import { SIM_TUNING, SimTuning, TeamUnits } from './tuning';
 import { Conditions, GameState, PassDepth, PlayCall, PlayEvent, SimContext, TeamSide } from './types';
 import { averageUnits, deriveTeamUnits } from './units';
 
@@ -95,11 +95,11 @@ export function leagueUnits(players: Player[], teamKey: (teamId: string) => stri
 }
 
 export function buildMatchContext(options: {
-  cal: SimCalibration; homeId: string; awayId: string; homeUnits: TeamUnits; awayUnits: TeamUnits; leagueAverage: TeamUnits; weather: WeatherLike;
+  cal: SimCalibration; homeId: string; awayId: string; homeUnits: TeamUnits; awayUnits: TeamUnits; leagueAverage: TeamUnits; weather: WeatherLike; tuning?: SimTuning;
 }): SimContext {
   return createSimContext({
     cal: options.cal, home: { id: options.homeId, units: options.homeUnits }, away: { id: options.awayId, units: options.awayUnits },
-    leagueAverage: options.leagueAverage, conditions: conditionsFromWeather(options.weather)
+    leagueAverage: options.leagueAverage, conditions: conditionsFromWeather(options.weather), tuning: options.tuning
   });
 }
 

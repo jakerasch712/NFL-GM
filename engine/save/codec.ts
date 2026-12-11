@@ -20,6 +20,8 @@ export function validateState(state: any): asserts state is FranchiseState {
   if (!state.leagueState || typeof state.leagueState.week !== 'number' || typeof state.leagueState.year !== 'number') fail('leagueState');
   if (!state.coachProfile || typeof state.coachProfile !== 'object') fail('coachProfile');
   if (typeof state.teamBudget !== 'number') fail('teamBudget');
+  if (!state.season || !Array.isArray(state.season.games) || typeof state.season.year !== 'number' || !state.season.status) fail('season');
+  if (!Array.isArray(state.seasonHistory)) fail('seasonHistory');
   if (state.selectedTeamId !== null && typeof state.selectedTeamId !== 'string') fail('selectedTeamId');
   if (state.selectedTeamId !== null && !state.teams[state.selectedTeamId]) fail('selectedTeamId (team not in league)');
   if (!state.allPlayers.every((p: any) => p && typeof p.id === 'string' && typeof p.teamId === 'string')) fail('allPlayers (player without id or team)');

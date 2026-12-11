@@ -16,6 +16,7 @@ const Navigation: React.FC<NavigationProps> = ({ currentView, setView, selectedT
   const navItems = [
     { id: AppView.COACH_OFFICE, label: 'Coach Office & Agenda', icon: Crown, badge: coachProfile ? `${coachProfile.coachPoints} CP` : undefined },
     { id: AppView.DASHBOARD, label: 'HQ Dashboard', icon: LayoutDashboard },
+    { id: AppView.SEASON, label: 'Season & Standings', icon: Calendar },
     { id: AppView.GAMEPLAN, label: 'Gameplan & Prep', icon: ClipboardList },
     { id: AppView.MATCH, label: 'Gameday Sideline', icon: Play },
     { id: AppView.ROSTER, label: 'Roster & Depth', icon: Users },

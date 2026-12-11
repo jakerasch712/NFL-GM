@@ -5,6 +5,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { MOCK_COACHES, MOCK_PLAYERS, MOCK_SCOUTS, TEAMS_DB, DRAFT_CLASS, INITIAL_PICKS } from '../constants';
 import { INITIAL_HEAD_COACH_PROFILE } from '../data/hc09Data';
 import { LeaguePhase } from '../types';
+import { createSeason } from '../engine/season';
 import {
   AUTOSAVE_ID, AUTOSAVE_PREVIOUS_ID, createSaveService, FranchiseState, IndexedDbSaveStore, MemorySaveStore, migrateState, parseSave, SaveError,
   serializeSave, SAVE_SCHEMA_VERSION, validateState
@@ -14,7 +15,8 @@ const teamId = Object.keys(TEAMS_DB)[0];
 const franchise = (week = 1): FranchiseState => ({
   selectedTeamId: teamId, currentView: 'DASHBOARD', teams: TEAMS_DB, allPlayers: MOCK_PLAYERS, coaches: MOCK_COACHES, tradeHistory: [],
   prospects: DRAFT_CLASS, scouts: MOCK_SCOUTS, picks: INITIAL_PICKS, teamBudget: 255.4, coachProfile: INITIAL_HEAD_COACH_PROFILE,
-  leagueState: { currentPhase: LeaguePhase.REGULAR_SEASON, week, year: 2027, salaryCap: 255.4, difficulty: 'Simulation' }, lastGameResult: null
+  leagueState: { currentPhase: LeaguePhase.REGULAR_SEASON, week, year: 2027, salaryCap: 255.4, difficulty: 'Simulation' }, lastGameResult: null,
+  season: createSeason(2027, Object.values(TEAMS_DB).map((t: any) => ({ id: t.id, division: t.division }))), seasonHistory: []
 });
 let tick = 0;
 const clock = () => new Date(Date.UTC(2027, 0, 1, 0, 0, tick++));
@@ -99,4 +101,29 @@ test('save: IndexedDB store lists metas without snapshots, saves, loads and dele
   await svc.remove(meta.id);
   assert.equal((await svc.list()).length, 1);
   assert.equal((await svc.latest())!.state.leagueState.week, 2);
+});
+
+test('save: a version 1 franchise is migrated to the season model, from a file and from the stored autosave', async () => {
+  const { season: _season, seasonHistory: _history, ...v1 } = franchise(3);
+  const old = { ...v1, teams: Object.fromEntries(Object.entries(TEAMS_DB).map(([id, t]) => [id, { ...t, record: '2-1-0' }])) };
+  const migrated = migrateState(old, 1);
+  assert.equal(migrated.season.year, 2027);
+  assert.equal(migrated.season.games.length, 272);
+  assert.equal(migrated.leagueState.week, 3, 'the saved week is kept');
+  assert.equal(migrated.teams[teamId].record, '0-0-0', 'records are rebuilt from results, not from the old text');
+  assert.doesNotThrow(() => validateState(migrated));
+  // A v1 save sitting in the browser's database is upgraded when it is loaded.
+  const store = new MemorySaveStore();
+  await store.put({ meta: { id: AUTOSAVE_ID, name: 'Autosave', kind: 'auto', schemaVersion: 1, createdAt: 'a', savedAt: 'b', bytes: 0, summary: { teamId, teamName: 'x', year: 2027, week: 3, phase: 'REGULAR_SEASON', players: 0 } }, state: old as any });
+  const loaded = await createSaveService(store).load(AUTOSAVE_ID);
+  assert.equal(loaded.state.season.games.length, 272);
+  assert.equal(loaded.meta.schemaVersion, SAVE_SCHEMA_VERSION);
+  // The stored copy is not rewritten by a load.
+  assert.equal((await store.get(AUTOSAVE_ID))!.meta.schemaVersion, 1);
+});
+
+test('save: a version 1 save stuck in the old playoff phase restarts the regular season of its year', () => {
+  const { season: _s, seasonHistory: _h, ...v1 } = franchise(1);
+  const stuck = migrateState({ ...v1, leagueState: { ...v1.leagueState, currentPhase: LeaguePhase.PLAYOFFS, week: 1 } }, 1);
+  assert.equal(stuck.leagueState.currentPhase, LeaguePhase.REGULAR_SEASON);
 });

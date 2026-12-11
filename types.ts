@@ -375,7 +375,8 @@ export enum AppView {
   DRAFT = 'DRAFT',
   STAFF = 'STAFF',
   SCOUTING = 'SCOUTING',
-  HALL_OF_FAME = 'HALL_OF_FAME'
+  HALL_OF_FAME = 'HALL_OF_FAME',
+  SEASON = 'SEASON'
 }
 
 export interface HallOfFamer {

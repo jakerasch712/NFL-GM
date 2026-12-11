@@ -2,10 +2,11 @@
  * Save game model. A save is an envelope (meta) around one franchise snapshot (state). The envelope carries a
  * schema version so old saves can be migrated forward and saves from a newer build are refused, never overwritten.
  */
+import { SeasonState, SeasonSummary } from '../season';
 import { Coach, DraftPick, DraftProspect, HeadCoachProfile, LastGameResult, LeagueState, Player, Scout, TradeRecord } from '../../types';
 
 /** Bump when FranchiseState changes shape and add a migration for the previous version in migrations.ts. */
-export const SAVE_SCHEMA_VERSION = 1;
+export const SAVE_SCHEMA_VERSION = 2;
 export const SAVE_FORMAT = 'nfl-gm-save';
 
 /** Everything that makes up a franchise. Plain JSON only: no Date, Map, Set, class instances or functions. */
@@ -23,6 +24,10 @@ export interface FranchiseState {
   coachProfile: HeadCoachProfile;
   leagueState: LeagueState;
   lastGameResult: LastGameResult | null;
+  /** The schedule, every score and the playoff bracket. Team records are derived from it (added in schema 2). */
+  season: SeasonState;
+  /** One line per finished season (added in schema 2). */
+  seasonHistory: SeasonSummary[];
 }
 
 export type SaveKind = 'auto' | 'auto_previous' | 'manual';

@@ -201,6 +201,8 @@ Done when: reload restores the exact franchise state.
 
 Status, 11 December 2026: IndexedDB persistence, autosave with a previous generation, slots, export and import, schema versions with migrations are built (`engine/save/`, 8 tests, browser checked: reload restores the week and team). Still open: the single reducer store (state is still 15 `useState` hooks gathered into one snapshot in `App.tsx`), saving a match in progress, cloud sync and multi device conflict handling, save size growth (about 1,700 players per snapshot).
 
+Status, 11 December 2026 (season loop): `engine/season/` adds a full 18 week schedule, standings with seeding, playoffs, a champion and a next season rollover, all driven by the seeded engine (schema version 2, 17 new tests, browser checked through a full season). Open: draft, free agency, aging and contract expiry in the rollover; injuries in simulated games; real tiebreaker depth; home field for coached away games.
+
 ### Phase 3: Engine extraction
 
 - Create `engine/` with pure modules: play resolution, game sim, cap, progression, draft, trade value.

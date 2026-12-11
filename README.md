@@ -75,7 +75,7 @@ Never commit real keys. `*.local` files are ignored by git.
 | `npm run build` | Builds the client to `dist/` and bundles the server to `dist/server.cjs` |
 | `npm start` | Runs the production server from `dist/`. With keys: `node --env-file=.env.local dist/server.cjs` |
 | `npm run lint` | Type checks with `tsc --noEmit` |
-| `npm test` | Runs the roster pipeline, nflverse and sim calibration tests (69 tests) |
+| `npm test` | Runs the roster pipeline, nflverse and sim calibration tests (86 tests) |
 | `npm run rosters:snapshot` | Fetches all 32 rosters and cap pages and writes `data/snapshots/rosters.json`. Needs the key: `npx tsx --env-file=.env.local scripts/buildRosterSnapshot.ts` |
 | `npm run ratings:inputs` | Rebuilds `data/snapshots/ratings-inputs.json` from nflverse (free, no key) |
 | `npm run sim:backtest` | Simulates 2000 games between two league average teams and compares totals with real NFL numbers. Exits 1 when a gated metric is out of tolerance (`SIM_GAMES`, `SIM_SEED` env vars) |
@@ -95,7 +95,7 @@ scripts/etl/            Python ETL (nflreadpy): play by play calibration
 data/snapshots/         Committed offline data: ratings inputs (and the roster snapshot once generated)
 types.ts                Shared domain types (Player, Contract, LeagueState, ...)
 constants.ts            Teams, coaches, draft class, picks, plays
-schedule.ts             Season schedule
+engine/season/         Season loop: schedule generator, standings, playoffs, week simulation
 components/             One file per screen or modal
 services/               Progression, finance, history, AI, nflverse clients
 utils/                  Cap math helpers
@@ -189,6 +189,18 @@ Franchises persist in the browser (IndexedDB, works offline). Code is in `engine
 - Every save carries a schema version. Add a function to `MIGRATIONS` in `engine/save/migrations.ts` whenever `FranchiseState` changes shape. Saves from a newer build are refused, never overwritten. Export files carry a checksum and are validated on import.
 - Not saved: a match in progress (saves happen between games) and UI only state such as open modals.
 
+## Season loop
+
+`engine/season/` turns the match engine into a league. Pure TypeScript, saved with the franchise (schema version 2).
+
+- **Schedule** (`schedule.ts`): the NFL formula. 17 games and one bye (weeks 5 to 14) per team: 6 division, 4 in a rotating division of the own conference, 4 in a rotating division of the other conference, 2 same place games, 1 more same place game against the other conference. Week 18 is all division games. Only the week of each game is searched (seeded min conflicts), so a year always gives the same schedule. Last season's division finish picks the same place opponents.
+- **Advance Week** (`franchise.ts`, `season.ts`): simulates every unplayed game up to the current week with the seeded engine (so a skipped week or an old save is caught up), writes the records, and builds the playoff field after week 18. A game you coach in Gameday is stored as played and never re-simulated.
+- **Standings** (`standings.ts`): record, points, streak, division rank and seeds 1 to 7 per conference. Tiebreakers: head to head (two teams), division record, conference record, point differential, then a seeded draw. Not modelled: strength of victory, strength of schedule, common games.
+- **Playoffs**: wild card (week 19), divisional, conference final, Super Bowl (week 22, neutral site, no home bonus). Seed 1 has a bye, the bracket reseeds each round, a tied playoff game is replayed with a new seed.
+- **After the Super Bowl** the button becomes Start next season: new year, new schedule, records reset. History keeps one line per season. Player aging, the draft, free agency and contract expiry are NOT part of the rollover yet.
+- Team `record` text is derived from the season; nothing edits it by hand.
+- Known gaps: in a coached away game the engine still treats the player as the home side, so away games get no home bonus for either team; no injuries in the CPU simulations; neutral weather in simulated games.
+
 ## Match sim engine
 
 `engine/sim/` is a seeded, pure play by play game engine. Same seed, same teams, same game. It never calls `Math.random` and has no UI code.
@@ -217,7 +229,7 @@ engine/sim/
 |---|---|---|
 | 0 | Remove exposed keys, lock down the AI routes, add CI | Not started |
 | 1 | Live rosters, nflverse ratings, real cap hits, roster merge | Built and merged. League snapshot not generated yet |
-| 2 | Save system | Not started |
+| 2 | Save system | MVP built (reducer store still open) |
 | 3 | Move simulation and cap rules into a seeded engine | Not started |
 | 4 | CPU teams, full calendar, mobile layout | Not started |
 
