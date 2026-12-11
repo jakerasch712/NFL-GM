@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Navigation from './components/Navigation';
 import Dashboard from './components/Dashboard';
 import RosterView from './components/RosterView';
@@ -24,6 +24,9 @@ import { advanceWeekProgression } from './services/progressionService';
 import { INITIAL_HEAD_COACH_PROFILE, createWeeklyAgenda } from './data/hc09Data';
 import { SCHEDULE_2027 } from './schedule';
 import { Sparkles, TrendingUp, Award, Crown } from 'lucide-react';
+import SaveManager, { SaveStatusBadge } from './components/SaveManager';
+import { useFranchiseSave } from './hooks/useFranchiseSave';
+import { FranchiseState } from './engine/save';
 
 const App: React.FC = () => {
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
@@ -35,6 +38,8 @@ const App: React.FC = () => {
   const [coaches, setCoaches] = useState<Coach[]>(MOCK_COACHES);
   const [tradeHistory, setTradeHistory] = useState<TradeRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  // Set once a save is loaded, so the startup league fetch cannot overwrite it.
+  const loadedSaveRef = useRef(false);
 
   
   useEffect(() => {
@@ -46,7 +51,7 @@ const App: React.FC = () => {
           nflverseService.fetchRosters().catch(() => [])
         ]);
         
-        if (nflTeams && nflTeams.length > 0) {
+        if (nflTeams && nflTeams.length > 0 && !loadedSaveRef.current) {
           setTeams(prev => {
             const newTeams = { ...prev };
             nflTeams.forEach(nt => {
@@ -73,6 +78,8 @@ const App: React.FC = () => {
         }
         // Teams with a stored live roster (server cache or snapshot) replace their base roster.
         const storedLeague = await rosterService.fetchStoredLeague();
+        // A save the user loaded while this was running wins over the freshly fetched league.
+        if (loadedSaveRef.current) return;
         setAllPlayers(ensureFullTeamRosters(seedLeagueRosters(basePlayers, storedLeague)));
         // Use the real league salary cap when the contract source reported one.
         const liveCap = storedLeague.find(t => t.salaryCapM)?.salaryCapM;
@@ -101,6 +108,23 @@ const App: React.FC = () => {
     salaryCap: 255.4,
     difficulty: 'Simulation'
   });
+
+  // ----- Save system -----
+  const franchise: FranchiseState = useMemo(() => ({
+    selectedTeamId, currentView, teams, allPlayers, coaches, tradeHistory, prospects, scouts, picks, teamBudget, coachProfile, leagueState, lastGameResult
+  }), [selectedTeamId, currentView, teams, allPlayers, coaches, tradeHistory, prospects, scouts, picks, teamBudget, coachProfile, leagueState, lastGameResult]);
+  const saves = useFranchiseSave(franchise, selectedTeamId !== null && !loading);
+  const [showSaves, setShowSaves] = useState(false);
+
+  const applyFranchise = (state: FranchiseState) => {
+    loadedSaveRef.current = true;
+    setTeams(state.teams); setAllPlayers(state.allPlayers); setCoaches(state.coaches); setTradeHistory(state.tradeHistory);
+    setProspects(state.prospects); setScouts(state.scouts); setPicks(state.picks); setTeamBudget(state.teamBudget);
+    setCoachProfile(state.coachProfile); setLeagueState(state.leagueState); setLastGameResult(state.lastGameResult);
+    setWeeklyProgressionSummary(null); setInspectingPlayer(null);
+    setCurrentView((state.currentView as AppView) in AppView ? (state.currentView as AppView) : AppView.DASHBOARD);
+    setSelectedTeamId(state.selectedTeamId);
+  };
 
   const nextWeek = () => {
     // Process weekly progression and player development engine
@@ -138,7 +162,7 @@ const App: React.FC = () => {
 
   const renderView = () => {
     if (!selectedTeamId) {
-      return <TeamSelection onSelect={setSelectedTeamId} teams={teams} />;
+      return <TeamSelection onSelect={async id => { await saves.archiveAutosave().catch(() => undefined); setSelectedTeamId(id); }} teams={teams} latestSave={saves.slots[0] ?? null} onContinue={async () => { const save = await saves.latestSave(); if (save) applyFranchise(save.state); }} onOpenSaves={() => setShowSaves(true)} />;
     }
 
     switch (currentView) {
@@ -308,6 +332,7 @@ const App: React.FC = () => {
                 )}
               </div>
               
+              <SaveStatusBadge status={saves.status} lastSavedAt={saves.lastSavedAt} error={saves.error} onClick={() => setShowSaves(true)} />
               <button 
                 onClick={nextWeek}
                 className="bg-cyan-600 hover:bg-cyan-500 text-white px-4 py-1.5 rounded-none text-xs font-bold font-mono uppercase tracking-wider transition-colors flex items-center gap-2 shadow-[0_0_15px_rgba(8,145,178,0.3)]"
@@ -347,6 +372,18 @@ const App: React.FC = () => {
           />
         )}
       </main>
+      {showSaves && (
+        <SaveManager
+          slots={saves.slots}
+          canSave={selectedTeamId !== null}
+          onClose={() => setShowSaves(false)}
+          onLoad={async id => { const save = await saves.load(id); applyFranchise(save.state); setShowSaves(false); }}
+          onSave={async (name, id) => { await saves.saveSlot(name, id); }}
+          onDelete={saves.remove}
+          onExport={saves.load}
+          onImport={async save => { await saves.importSave(save); }}
+        />
+      )}
     </div>
   );
 };

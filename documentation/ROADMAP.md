@@ -199,6 +199,8 @@ Done when: all 32 teams load real 2026 rosters with stable IDs, identical on eve
 
 Done when: reload restores the exact franchise state.
 
+Status, 11 December 2026: IndexedDB persistence, autosave with a previous generation, slots, export and import, schema versions with migrations are built (`engine/save/`, 8 tests, browser checked: reload restores the week and team). Still open: the single reducer store (state is still 15 `useState` hooks gathered into one snapshot in `App.tsx`), saving a match in progress, cloud sync and multi device conflict handling, save size growth (about 1,700 players per snapshot).
+
 ### Phase 3: Engine extraction
 
 - Create `engine/` with pure modules: play resolution, game sim, cap, progression, draft, trade value.

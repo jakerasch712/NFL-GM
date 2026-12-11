@@ -75,7 +75,7 @@ Never commit real keys. `*.local` files are ignored by git.
 | `npm run build` | Builds the client to `dist/` and bundles the server to `dist/server.cjs` |
 | `npm start` | Runs the production server from `dist/`. With keys: `node --env-file=.env.local dist/server.cjs` |
 | `npm run lint` | Type checks with `tsc --noEmit` |
-| `npm test` | Runs the roster pipeline, nflverse and sim calibration tests (61 tests) |
+| `npm test` | Runs the roster pipeline, nflverse and sim calibration tests (69 tests) |
 | `npm run rosters:snapshot` | Fetches all 32 rosters and cap pages and writes `data/snapshots/rosters.json`. Needs the key: `npx tsx --env-file=.env.local scripts/buildRosterSnapshot.ts` |
 | `npm run ratings:inputs` | Rebuilds `data/snapshots/ratings-inputs.json` from nflverse (free, no key) |
 | `npm run sim:backtest` | Simulates 2000 games between two league average teams and compares totals with real NFL numbers. Exits 1 when a gated metric is out of tolerance (`SIM_GAMES`, `SIM_SEED` env vars) |
@@ -179,6 +179,15 @@ python3 scripts/etl/pbp_calibration.py --seasons 2022 2023 2024 2025
 - `engine/simCalibration.ts` validates the file (`parseSimCalibration`) and exposes lookups such as `neutralPassRate`, `fieldGoalMakeRate` and `fourthDownGoRate`. Tests fail if a rebuild produces values outside the plausible NFL range.
 - Checked against official totals: completion rate 64.6% (official 64.7%), sack rate 6.96% (official 6.97%) for 2023 to 2025.
 - Rebuild once per season, after the regular season ends. Output changes the sim, so review the diff before committing.
+
+## Save system
+
+Franchises persist in the browser (IndexedDB, works offline). Code is in `engine/save/` (pure model, migrations, codec, stores), `hooks/useFranchiseSave.ts` and `components/SaveManager.tsx`.
+
+- Autosave two seconds after the last change and when the tab is hidden or closed. The previous autosave is kept, so a failed write never costs the franchise. Starting a new franchise first archives the current autosave as a named slot.
+- Header badge shows the sync state (unsaved, saving, saved with time, failed). Click it for the save manager: named slots, load, overwrite, delete (with confirm), export and import as `.nflgm.json`.
+- Every save carries a schema version. Add a function to `MIGRATIONS` in `engine/save/migrations.ts` whenever `FranchiseState` changes shape. Saves from a newer build are refused, never overwritten. Export files carry a checksum and are validated on import.
+- Not saved: a match in progress (saves happen between games) and UI only state such as open modals.
 
 ## Match sim engine
 
