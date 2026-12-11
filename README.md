@@ -218,7 +218,7 @@ Details and the full findings list are in the [roadmap](documentation/ROADMAP.md
 
 - No save system. All franchise state is React state and is lost on reload.
 - nflverse rosters follow the newest season that has a file (2026 today), while the game year is 2027. Set `NFLVERSE_SEASON` to pin one. Players outside the live roster pipeline still get a placeholder overall (stable per player, not production based).
-- The sim calibration snapshot is built and validated but `MatchSim.tsx` does not read it yet (roadmap Phase 3).
+- The match screen runs on the seeded sim engine. Timeouts and the red flag challenge are still screen side rules, and weather, composure and coach perk effect sizes are assumed values in `engine/sim/session.ts`.
 - Simulation and game rules live inside UI components. Tests cover the roster pipeline only; there is no CI yet.
 - The AI `/api` routes have no authentication or rate limiting, and the Gemini key is still injected into the client build. Do not deploy publicly as is.
 - Two lockfiles are committed (`package-lock.json` and `bun.lock`).
