@@ -123,7 +123,7 @@ test('calibration values stay inside the plausible NFL range (guards against a b
 });
 
 test('validation rejects a wrong schema version and an out of range rate', () => {
-  assert.throws(() => parseSimCalibration({ ...snapshot, schemaVersion: 2 }), CalibrationError);
+  assert.throws(() => parseSimCalibration({ ...snapshot, schemaVersion: 1 }), CalibrationError);
   assert.throws(() => parseSimCalibration({ ...snapshot, passing: { ...snapshot.passing, sackRate: 1.5 } }), /passing.sackRate/);
   assert.throws(() => parseSimCalibration(null), CalibrationError);
 });

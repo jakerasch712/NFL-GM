@@ -12,7 +12,8 @@
     "test": "tsx --test tests/*.test.ts",
     "rosters:snapshot": "tsx scripts/buildRosterSnapshot.ts",
     "ratings:inputs": "tsx scripts/buildRatingsInputs.ts",
-    "calibration:build": "python3 scripts/etl/pbp_calibration.py"
+    "calibration:build": "python3 scripts/etl/pbp_calibration.py",
+    "sim:backtest": "tsx scripts/simBacktest.ts"
   },
   "dependencies": {
     "@google/genai": "^1.46.0",

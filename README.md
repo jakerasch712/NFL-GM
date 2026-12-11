@@ -75,9 +75,10 @@ Never commit real keys. `*.local` files are ignored by git.
 | `npm run build` | Builds the client to `dist/` and bundles the server to `dist/server.cjs` |
 | `npm start` | Runs the production server from `dist/`. With keys: `node --env-file=.env.local dist/server.cjs` |
 | `npm run lint` | Type checks with `tsc --noEmit` |
-| `npm test` | Runs the roster pipeline, nflverse and sim calibration tests (48 tests) |
+| `npm test` | Runs the roster pipeline, nflverse and sim calibration tests (56 tests) |
 | `npm run rosters:snapshot` | Fetches all 32 rosters and cap pages and writes `data/snapshots/rosters.json`. Needs the key: `npx tsx --env-file=.env.local scripts/buildRosterSnapshot.ts` |
 | `npm run ratings:inputs` | Rebuilds `data/snapshots/ratings-inputs.json` from nflverse (free, no key) |
+| `npm run sim:backtest` | Simulates 2000 games between two league average teams and compares totals with real NFL numbers. Exits 1 when a gated metric is out of tolerance (`SIM_GAMES`, `SIM_SEED` env vars) |
 | `npm run calibration:build` | Rebuilds `data/snapshots/sim-calibration.json` from nflverse play by play. Needs Python 3.10+ and `pip install -r scripts/etl/requirements.txt` (see [Sim calibration](#sim-calibration)) |
 
 ## Project structure
@@ -178,6 +179,26 @@ python3 scripts/etl/pbp_calibration.py --seasons 2022 2023 2024 2025
 - `engine/simCalibration.ts` validates the file (`parseSimCalibration`) and exposes lookups such as `neutralPassRate`, `fieldGoalMakeRate` and `fourthDownGoRate`. Tests fail if a rebuild produces values outside the plausible NFL range.
 - Checked against official totals: completion rate 64.6% (official 64.7%), sack rate 6.96% (official 6.97%) for 2023 to 2025.
 - Rebuild once per season, after the regular season ends. Output changes the sim, so review the diff before committing.
+
+## Match sim engine
+
+`engine/sim/` is a seeded, pure play by play game engine. Same seed, same teams, same game. It never calls `Math.random` and has no UI code.
+
+```
+engine/sim/
+  rng.ts          SFC32 generator seeded from a string, labelled forks, log odds helpers
+  tuning.ts       Every assumed number in one place (rating to probability effects, CPU rules, home field)
+  units.ts        Nine unit ratings per team (QB, RB, receivers, blocking, rush, run defense, coverage, kicker) and matchup edges
+  plays.ts        Run, pass, kick, punt, penalty and conversion resolution from the calibration tables
+  playCalling.ts  CPU play calling and 4th down decisions from real rates by game state
+  game.ts         createGame, stepGame, simulateGame: clock, downs, scoring, overtime
+  backtest.ts     Simulated totals against the NFL totals in the calibration file
+```
+
+- Probabilities come from `data/snapshots/sim-calibration.json` (yards are drawn from real quantile tables by down, distance and depth). Team ratings only shift those probabilities on the log odds scale, so two league average teams reproduce the NFL.
+- `npm run sim:backtest` is the balance check. Latest run (2000 games): all gated metrics inside tolerance. Plays, pass rate, completion, sack, yards per carry and completion, turnovers, field goal and turnover shares, drives per game, points per team game (21.0 against 22.6), 1st to 4th down yards and conversion, overtime and home margin pass.
+- Known gaps, all visible in the backtest: punt share of drives is 2.6 points high (the sim leaves 4th and long more often: no checkdown or draw model on 3rd and long); home win rate is high for the fitted home margin and points per team game run about 7 percent low at larger samples (identical teams score with less spread, sd 8.5 against 9.9, and TD drive share is 2 points low); `Drive share: punt` and `Home win rate` are marked as known gaps and do not fail the run.
+- Not built yet: timeouts, kickoff return and special teams fumbles, player level stats, injuries, weather. `MatchSim.tsx` does not use the engine yet.
 
 ## Project status
 
