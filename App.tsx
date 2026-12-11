@@ -43,7 +43,7 @@ const App: React.FC = () => {
       try {
         const [nflTeams, nflPlayers] = await Promise.all([
           nflverseService.fetchTeams().catch(() => []),
-          nflverseService.fetchRosters(2024).catch(() => [])
+          nflverseService.fetchRosters().catch(() => [])
         ]);
         
         if (nflTeams && nflTeams.length > 0) {

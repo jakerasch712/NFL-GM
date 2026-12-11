@@ -11,7 +11,8 @@
     "lint": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "rosters:snapshot": "tsx scripts/buildRosterSnapshot.ts",
-    "ratings:inputs": "tsx scripts/buildRatingsInputs.ts"
+    "ratings:inputs": "tsx scripts/buildRatingsInputs.ts",
+    "calibration:build": "python3 scripts/etl/pbp_calibration.py"
   },
   "dependencies": {
     "@google/genai": "^1.46.0",

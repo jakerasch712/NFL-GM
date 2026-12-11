@@ -1,0 +1,590 @@
+{
+ "schemaVersion": 1,
+ "generatedAt": "2026-12-11T20:07:59+00:00",
+ "source": {
+  "library": "nflreadpy",
+  "libraryVersion": "0.1.5",
+  "seasons": [
+   2023,
+   2024,
+   2025
+  ],
+  "seasonType": "REG"
+ },
+ "sample": {
+  "games": 816,
+  "plays": 141125
+ },
+ "minCell": 150,
+ "buckets": {
+  "dist": [
+   "1-2",
+   "3-4",
+   "5-7",
+   "8-10",
+   "11+"
+  ],
+  "field": [
+   "own",
+   "mid",
+   "fg_range",
+   "red_zone"
+  ],
+  "air": [
+   "behind_los",
+   "0-4",
+   "5-9",
+   "10-14",
+   "15-19",
+   "20+"
+  ],
+  "fieldGoal": [
+   "<30",
+   "30-39",
+   "40-49",
+   "50-54",
+   "55+"
+  ]
+ },
+ "tempo": {
+  "playsPerTeamGame": 61.5,
+  "passRate": 0.606
+ },
+ "passRateByDownDistance": [
+  {
+   "down": 1,
+   "dist": "1-2",
+   "n": 323,
+   "passRate": 0.2198
+  },
+  {
+   "down": 1,
+   "dist": "11+",
+   "n": 898,
+   "passRate": 0.6826
+  },
+  {
+   "down": 1,
+   "dist": "3-4",
+   "n": 259,
+   "passRate": 0.2432
+  },
+  {
+   "down": 1,
+   "dist": "5-7",
+   "n": 522,
+   "passRate": 0.3333
+  },
+  {
+   "down": 1,
+   "dist": "8-10",
+   "n": 20972,
+   "passRate": 0.4749
+  },
+  {
+   "down": 2,
+   "dist": "1-2",
+   "n": 1830,
+   "passRate": 0.3038
+  },
+  {
+   "down": 2,
+   "dist": "11+",
+   "n": 2480,
+   "passRate": 0.8194
+  },
+  {
+   "down": 2,
+   "dist": "3-4",
+   "n": 2206,
+   "passRate": 0.4112
+  },
+  {
+   "down": 2,
+   "dist": "5-7",
+   "n": 4646,
+   "passRate": 0.5768
+  },
+  {
+   "down": 2,
+   "dist": "8-10",
+   "n": 6081,
+   "passRate": 0.6808
+  },
+  {
+   "down": 3,
+   "dist": "1-2",
+   "n": 2207,
+   "passRate": 0.3747
+  },
+  {
+   "down": 3,
+   "dist": "11+",
+   "n": 1879,
+   "passRate": 0.8952
+  },
+  {
+   "down": 3,
+   "dist": "3-4",
+   "n": 1762,
+   "passRate": 0.8394
+  },
+  {
+   "down": 3,
+   "dist": "5-7",
+   "n": 2497,
+   "passRate": 0.9527
+  },
+  {
+   "down": 3,
+   "dist": "8-10",
+   "n": 2106,
+   "passRate": 0.963
+  },
+  {
+   "down": 4,
+   "dist": "1-2",
+   "n": 620,
+   "passRate": 0.3532
+  },
+  {
+   "down": 4,
+   "dist": "11+",
+   "n": 9,
+   "passRate": null
+  },
+  {
+   "down": 4,
+   "dist": "3-4",
+   "n": 164,
+   "passRate": 0.9329
+  },
+  {
+   "down": 4,
+   "dist": "5-7",
+   "n": 52,
+   "passRate": null
+  },
+  {
+   "down": 4,
+   "dist": "8-10",
+   "n": 13,
+   "passRate": null
+  }
+ ],
+ "passing": {
+  "dropbacks": 57634,
+  "sackRate": 0.0696,
+  "scrambleRate": 0.0524,
+  "completionRate": 0.6463,
+  "interceptionRate": 0.0223,
+  "touchdownRate": 0.0443,
+  "airYards": {
+   "n": 53345,
+   "mean": 7.743,
+   "sd": 10.178,
+   "p10": -3.0,
+   "p25": 1.0,
+   "p50": 5.0,
+   "p75": 12.0,
+   "p90": 21.0
+  },
+  "yardsPerCompletion": {
+   "n": 34654,
+   "mean": 10.907,
+   "sd": 9.875,
+   "p10": 2.0,
+   "p25": 5.0,
+   "p50": 8.0,
+   "p75": 14.0,
+   "p90": 23.0
+  },
+  "sackYardsLost": {
+   "n": 4011,
+   "mean": -6.594,
+   "sd": 3.707,
+   "p10": -11.0,
+   "p25": -9.0,
+   "p50": -7.0,
+   "p75": -4.0,
+   "p90": -1.0
+  },
+  "byAirYards": [
+   {
+    "air": "behind_los",
+    "n": 9728,
+    "completionRate": 0.7804,
+    "interceptionRate": 0.0077,
+    "touchdownRate": 0.0182,
+    "meanYac": 9.13
+   },
+   {
+    "air": "0-4",
+    "n": 13925,
+    "completionRate": 0.7459,
+    "interceptionRate": 0.0114,
+    "touchdownRate": 0.0507,
+    "meanYac": 4.68
+   },
+   {
+    "air": "5-9",
+    "n": 12384,
+    "completionRate": 0.6805,
+    "interceptionRate": 0.0174,
+    "touchdownRate": 0.039,
+    "meanYac": 3.33
+   },
+   {
+    "air": "10-14",
+    "n": 6400,
+    "completionRate": 0.5563,
+    "interceptionRate": 0.0309,
+    "touchdownRate": 0.0422,
+    "meanYac": 3.39
+   },
+   {
+    "air": "15-19",
+    "n": 4730,
+    "completionRate": 0.5245,
+    "interceptionRate": 0.0406,
+    "touchdownRate": 0.0507,
+    "meanYac": 4.06
+   },
+   {
+    "air": "20+",
+    "n": 6178,
+    "completionRate": 0.3572,
+    "interceptionRate": 0.0579,
+    "touchdownRate": 0.0806,
+    "meanYac": 5.74
+   }
+  ]
+ },
+ "rushing": {
+  "carries": 39441,
+  "yardsPerCarry": {
+   "n": 39441,
+   "mean": 4.247,
+   "sd": 6.146,
+   "p10": 0.0,
+   "p25": 1.0,
+   "p50": 3.0,
+   "p75": 6.0,
+   "p90": 10.0
+  },
+  "stuffRate": 0.1844,
+  "explosiveRate": 0.1028,
+  "fumbleLostRate": 0.00679,
+  "shortYardage": {
+   "n": 3345,
+   "conversionRate": 0.6972
+  },
+  "goalLine": {
+   "n": 1516,
+   "touchdownRate": 0.4828
+  }
+ },
+ "fourthDown": [
+  {
+   "dist": "1-2",
+   "field": "own",
+   "n": 539,
+   "goRate": 0.2356,
+   "puntRate": 0.7644,
+   "fieldGoalRate": 0.0,
+   "goConversionRate": null
+  },
+  {
+   "dist": "1-2",
+   "field": "mid",
+   "n": 424,
+   "goRate": 0.7123,
+   "puntRate": 0.283,
+   "fieldGoalRate": 0.0047,
+   "goConversionRate": 0.649
+  },
+  {
+   "dist": "1-2",
+   "field": "fg_range",
+   "n": 359,
+   "goRate": 0.7187,
+   "puntRate": 0.0,
+   "fieldGoalRate": 0.2813,
+   "goConversionRate": 0.655
+  },
+  {
+   "dist": "1-2",
+   "field": "red_zone",
+   "n": 374,
+   "goRate": 0.7754,
+   "puntRate": 0.0,
+   "fieldGoalRate": 0.2246,
+   "goConversionRate": 0.6586
+  },
+  {
+   "dist": "3-4",
+   "field": "own",
+   "n": 446,
+   "goRate": 0.0359,
+   "puntRate": 0.9641,
+   "fieldGoalRate": 0.0,
+   "goConversionRate": null
+  },
+  {
+   "dist": "3-4",
+   "field": "mid",
+   "n": 325,
+   "goRate": 0.3046,
+   "puntRate": 0.6738,
+   "fieldGoalRate": 0.0215,
+   "goConversionRate": null
+  },
+  {
+   "dist": "3-4",
+   "field": "fg_range",
+   "n": 271,
+   "goRate": 0.3616,
+   "puntRate": 0.0111,
+   "fieldGoalRate": 0.6273,
+   "goConversionRate": null
+  },
+  {
+   "dist": "3-4",
+   "field": "red_zone",
+   "n": 269,
+   "goRate": 0.2156,
+   "puntRate": 0.0,
+   "fieldGoalRate": 0.7844,
+   "goConversionRate": null
+  },
+  {
+   "dist": "5-7",
+   "field": "own",
+   "n": 698,
+   "goRate": 0.0143,
+   "puntRate": 0.9857,
+   "fieldGoalRate": 0.0,
+   "goConversionRate": null
+  },
+  {
+   "dist": "5-7",
+   "field": "mid",
+   "n": 456,
+   "goRate": 0.1031,
+   "puntRate": 0.8772,
+   "fieldGoalRate": 0.0197,
+   "goConversionRate": null
+  },
+  {
+   "dist": "5-7",
+   "field": "fg_range",
+   "n": 415,
+   "goRate": 0.1012,
+   "puntRate": 0.012,
+   "fieldGoalRate": 0.8867,
+   "goConversionRate": null
+  },
+  {
+   "dist": "5-7",
+   "field": "red_zone",
+   "n": 373,
+   "goRate": 0.0456,
+   "puntRate": 0.0,
+   "fieldGoalRate": 0.9544,
+   "goConversionRate": null
+  },
+  {
+   "dist": "8-10",
+   "field": "own",
+   "n": 691,
+   "goRate": 0.0174,
+   "puntRate": 0.9826,
+   "fieldGoalRate": 0.0,
+   "goConversionRate": null
+  },
+  {
+   "dist": "8-10",
+   "field": "mid",
+   "n": 450,
+   "goRate": 0.0578,
+   "puntRate": 0.9133,
+   "fieldGoalRate": 0.0289,
+   "goConversionRate": null
+  },
+  {
+   "dist": "8-10",
+   "field": "fg_range",
+   "n": 300,
+   "goRate": 0.0467,
+   "puntRate": 0.04,
+   "fieldGoalRate": 0.9133,
+   "goConversionRate": null
+  },
+  {
+   "dist": "8-10",
+   "field": "red_zone",
+   "n": 227,
+   "goRate": 0.022,
+   "puntRate": 0.0,
+   "fieldGoalRate": 0.978,
+   "goConversionRate": null
+  },
+  {
+   "dist": "11+",
+   "field": "own",
+   "n": 1173,
+   "goRate": 0.0136,
+   "puntRate": 0.9864,
+   "fieldGoalRate": 0.0,
+   "goConversionRate": null
+  },
+  {
+   "dist": "11+",
+   "field": "mid",
+   "n": 480,
+   "goRate": 0.0271,
+   "puntRate": 0.9208,
+   "fieldGoalRate": 0.0521,
+   "goConversionRate": null
+  },
+  {
+   "dist": "11+",
+   "field": "fg_range",
+   "n": 401,
+   "goRate": 0.0249,
+   "puntRate": 0.0574,
+   "fieldGoalRate": 0.9177,
+   "goConversionRate": null
+  },
+  {
+   "dist": "11+",
+   "field": "red_zone",
+   "n": 178,
+   "goRate": 0.0225,
+   "puntRate": 0.0,
+   "fieldGoalRate": 0.9775,
+   "goConversionRate": null
+  }
+ ],
+ "fourthDownConversion": [
+  {
+   "dist": "1-2",
+   "n": 1327,
+   "conversionRate": 0.6647
+  },
+  {
+   "dist": "3-4",
+   "n": 455,
+   "conversionRate": 0.5363
+  },
+  {
+   "dist": "5-7",
+   "n": 297,
+   "conversionRate": 0.4209
+  },
+  {
+   "dist": "8-10",
+   "n": 189,
+   "conversionRate": 0.2857
+  },
+  {
+   "dist": "11+",
+   "n": 171,
+   "conversionRate": 0.1754
+  }
+ ],
+ "kicking": {
+  "fieldGoal": [
+   {
+    "dist": "<30",
+    "n": 692,
+    "makeRate": 0.9783
+   },
+   {
+    "dist": "30-39",
+    "n": 907,
+    "makeRate": 0.9394
+   },
+   {
+    "dist": "40-49",
+    "n": 889,
+    "makeRate": 0.8031
+   },
+   {
+    "dist": "50-54",
+    "n": 492,
+    "makeRate": 0.7398
+   },
+   {
+    "dist": "55+",
+    "n": 283,
+    "makeRate": 0.6078
+   }
+  ],
+  "extraPoint": {
+   "n": 3672,
+   "makeRate": 0.9586
+  },
+  "twoPoint": {
+   "n": 390,
+   "successRate": 0.4718
+  },
+  "punt": {
+   "n": 6242,
+   "grossYards": {
+    "n": 6242,
+    "mean": 47.23,
+    "sd": 9.781,
+    "p10": 36.0,
+    "p25": 41.0,
+    "p50": 47.0,
+    "p75": 54.0,
+    "p90": 59.0
+   },
+   "blockedRate": 0.00433,
+   "touchbackRate": 0.0751
+  }
+ },
+ "discipline": {
+  "penaltiesPerGameBothTeams": 12.09,
+  "yardsPerPenalty": {
+   "n": 9864,
+   "mean": 8.283,
+   "sd": 5.163,
+   "p10": 5.0,
+   "p25": 5.0,
+   "p50": 5.0,
+   "p75": 10.0,
+   "p90": 15.0
+  }
+ },
+ "turnovers": {
+  "interceptionsPerTeamGame": 0.733,
+  "fumblesLostPerTeamGame": 0.503
+ },
+ "scoring": {
+  "games": 816,
+  "pointsPerTeamGame": {
+   "n": 1632,
+   "mean": 22.564,
+   "sd": 9.93,
+   "p10": 10.0,
+   "p25": 16.0,
+   "p50": 22.0,
+   "p75": 29.0,
+   "p90": 35.0
+  },
+  "homeMargin": {
+   "n": 816,
+   "mean": 2.207,
+   "sd": 14.34,
+   "p10": -17.0,
+   "p25": -6.0,
+   "p50": 2.0,
+   "p75": 10.0,
+   "p90": 22.0
+  },
+  "homeWinRate": 0.5423,
+  "overtimeRate": 0.0527
+ }
+}

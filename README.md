@@ -75,9 +75,10 @@ Never commit real keys. `*.local` files are ignored by git.
 | `npm run build` | Builds the client to `dist/` and bundles the server to `dist/server.cjs` |
 | `npm start` | Runs the production server from `dist/`. With keys: `node --env-file=.env.local dist/server.cjs` |
 | `npm run lint` | Type checks with `tsc --noEmit` |
-| `npm test` | Runs the roster pipeline tests (34 tests) |
+| `npm test` | Runs the roster pipeline, nflverse and sim calibration tests (48 tests) |
 | `npm run rosters:snapshot` | Fetches all 32 rosters and cap pages and writes `data/snapshots/rosters.json`. Needs the key: `npx tsx --env-file=.env.local scripts/buildRosterSnapshot.ts` |
 | `npm run ratings:inputs` | Rebuilds `data/snapshots/ratings-inputs.json` from nflverse (free, no key) |
+| `npm run calibration:build` | Rebuilds `data/snapshots/sim-calibration.json` from nflverse play by play. Needs Python 3.10+ and `pip install -r scripts/etl/requirements.txt` (see [Sim calibration](#sim-calibration)) |
 
 ## Project structure
 
@@ -86,9 +87,10 @@ App.tsx                 App shell, global state, view routing
 index.tsx, index.html   Client entry
 server.ts               Express server and AI routes
 server/                 Live roster pipeline: provider client, normalizer, ratings, contracts, cache, routes
-engine/                 Pure game logic shared by client and server (roster merge, roster types)
+engine/                 Pure game logic shared by client and server (roster merge, roster types, sim calibration lookups)
 tests/                  Roster pipeline tests with trimmed real NFL.com and Spotrac fixtures
 scripts/                Roster snapshot and ratings inputs builders
+scripts/etl/            Python ETL (nflreadpy): play by play calibration
 data/snapshots/         Committed offline data: ratings inputs (and the roster snapshot once generated)
 types.ts                Shared domain types (Player, Contract, LeagueState, ...)
 constants.ts            Teams, coaches, draft class, picks, plays
@@ -107,6 +109,11 @@ AI routes live in `server.ts`. Roster routes live in `server/routes/rosters.ts`.
 | Route | Method | Purpose |
 |---|---|---|
 | `/api/health` | GET | Liveness check |
+| `/api/nflverse/teams` | GET | nflverse team names, colours and logos (cached on disk) |
+| `/api/nflverse/rosters` | GET | Active players for `?season=` (default: `NFLVERSE_SEASON`, else the newest season with a roster file) |
+| `/api/nflverse/schedules` | GET | Real games of one `?season=` |
+| `/api/nflverse/calibration` | GET | The committed sim calibration snapshot |
+| `/api/nflverse/status` | GET | Configured season, cache ttl, whether a calibration file exists |
 | `/api/rosters/status` | GET | Whether a live key and a snapshot are available |
 | `/api/rosters/league` | GET | All stored rosters (cache and snapshot). Never calls the provider |
 | `/api/rosters/:team` | GET | One team roster with ratings and contracts: fresh cache → live fetch → stale cache → snapshot |
@@ -157,6 +164,21 @@ Spotrac's terms of use restrict automated collection. The server fetches at most
 
 Commit the updated files in `data/snapshots/` so the game starts offline with current data.
 
+## Sim calibration
+
+`scripts/etl/pbp_calibration.py` turns three finished seasons of nflverse play by play (through `nflreadpy`) into `data/snapshots/sim-calibration.json`: pass rate by down and distance, completion and interception rates by air yards, yards per carry distributions, 4th down decisions and conversions, field goal make rate by distance, penalties, turnovers, scoring and home field edge. The game never reads play by play at runtime.
+
+```bash
+pip install -r scripts/etl/requirements.txt
+npm run calibration:build                       # last 3 finished seasons
+python3 scripts/etl/pbp_calibration.py --seasons 2022 2023 2024 2025
+```
+
+- Rates in cells with fewer than 150 plays are `null`; `engine/simCalibration.ts` falls back to a coarser table.
+- `engine/simCalibration.ts` validates the file (`parseSimCalibration`) and exposes lookups such as `neutralPassRate`, `fieldGoalMakeRate` and `fourthDownGoRate`. Tests fail if a rebuild produces values outside the plausible NFL range.
+- Checked against official totals: completion rate 64.6% (official 64.7%), sack rate 6.96% (official 6.97%) for 2023 to 2025.
+- Rebuild once per season, after the regular season ends. Output changes the sim, so review the diff before committing.
+
 ## Project status
 
 | Phase | Scope | Status |
@@ -172,7 +194,8 @@ Details and the full findings list are in the [roadmap](documentation/ROADMAP.md
 ## Known limitations
 
 - No save system. All franchise state is React state and is lost on reload.
-- The nflverse roster fetch is pinned to the 2024 season.
+- nflverse rosters follow the newest season that has a file (2026 today), while the game year is 2027. Set `NFLVERSE_SEASON` to pin one. Players outside the live roster pipeline still get a placeholder overall (stable per player, not production based).
+- The sim calibration snapshot is built and validated but `MatchSim.tsx` does not read it yet (roadmap Phase 3).
 - Simulation and game rules live inside UI components. Tests cover the roster pipeline only; there is no CI yet.
 - The AI `/api` routes have no authentication or rate limiting, and the Gemini key is still injected into the client build. Do not deploy publicly as is.
 - Two lockfiles are committed (`package-lock.json` and `bun.lock`).

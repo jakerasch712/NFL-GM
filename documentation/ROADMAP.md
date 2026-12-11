@@ -28,8 +28,8 @@ Reviewed 14 November 2026 against commit `5d09d4a` (46 files, about 18,800 lines
 | 6 | Roster data is LLM generated: overall, age, archetype, salary, cap hit | `server.ts` prompts, `geminiService.ts` | Different output every sync, not traceable, cap totals not real |
 | 7 | Scraped page is cut at 15,000 characters and the preview shows 18 players | `server.ts`, `FirecrawlRosterModal.tsx` | A 53 man roster cannot come through intact |
 | 8 | Sync replaces the whole team with new random IDs | `RosterView.tsx` `onApplyRoster` | Progression, morale, stats, and depth chart links are lost |
-| 9 | nflverse players get `70 + random(25)` overall on every load | `nflverseService.ts` `parseRosters` | The league is different on each launch |
-| 10 | Roster season is pinned to 2024 while the game year is 2027 | `nflverseService.ts`, `App.tsx` | Stale rosters (the curated file still has 2024 era teams) |
+| 9 | nflverse players get `70 + random(25)` overall on every load | `nflverseService.ts` `parseRosters` | The league is different on each launch. **Fixed 11 December 2026**: stable per player ID (still a placeholder) |
+| 10 | Roster season is pinned to 2024 while the game year is 2027 | `nflverseService.ts`, `App.tsx` | Stale rosters (the curated file still has 2024 era teams). **Fixed 11 December 2026**: server resolves the newest roster season |
 | 11 | Simulation and rules live in components | `MatchSim.tsx` (1,737 lines), `Dashboard.tsx` (1,710) | Not testable, not reusable, hard to balance |
 | 12 | Unseeded `Math.random` in 41 places | Across services and components | No reproducible sims, no replay, no fair tests |
 
@@ -260,3 +260,9 @@ Done when: a full season can be simulated headless from a seed and reproduce exa
 
 - Technical: Phase 0 merged, then one team (pick a test club) loading from `GET /api/rosters/:team` through the new pipeline with tests.
 - Product: decide the contract source (A, B, or C above) and whether the game targets the live 2026 season or the fictional 2027 season.
+
+## Update, 11 December 2026: nflverse server side fetch and sim calibration
+
+- The teams and schedules URLs the client used (`teams/teams.csv`, `schedules/schedules_<year>.csv`) return 404. The real files are `teams/teams_colors_logos.csv` and `schedules/games.csv`, so both fetches had been failing silently. The client also imported cut, inactive and developmental players and left the Rams (`LA`) on an unknown team. All fixed.
+- nflverse is now fetched by the server (`server/providers/nflverse.ts`, `/api/nflverse/*`) with a disk cache and stale on error fallback.
+- `scripts/etl/pbp_calibration.py` builds `data/snapshots/sim-calibration.json`. Next: seed the sim engine (Phase 3) and read these tables instead of hard coded probabilities. Open items: run and pass rates by game state beyond neutral situations, kickoff and return tables, play call to yards models by personnel (needs FTN charting data).
