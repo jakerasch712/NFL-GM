@@ -1,0 +1,21 @@
+/** Name and school lists for generated draft classes. Fictional combinations, drawn with a seeded generator. */
+export const FIRST_NAMES = ['Aaron', 'Adrian', 'Andre', 'Anthony', 'Ashton', 'Austin', 'Beau', 'Bryce', 'Caleb', 'Cameron', 'Carson', 'Chase', 'Chris', 'Cody', 'Colby', 'Cole', 'Connor', 'Cooper', 'Dalton', 'Damon', 'Darius', 'Davon', 'Deion', 'Derrick', 'Devin', 'Dominic', 'Drew', 'Dylan', 'Elijah', 'Eric', 'Ethan', 'Evan', 'Gage', 'Garrett', 'Grant', 'Gunnar', 'Hunter', 'Isaiah', 'Jabari', 'Jace', 'Jalen', 'Jamal', 'Jaylen', 'Jordan', 'Josh', 'Julian', 'Justin', 'Keegan', 'Kendall', 'Kenny', 'Kyle', 'Lamar', 'Landon', 'Logan', 'Malik', 'Marcus', 'Mason', 'Micah', 'Miles', 'Nate', 'Nico', 'Noah', 'Omar', 'Owen', 'Parker', 'Quentin', 'Reggie', 'Rhett', 'Rico', 'Ryan', 'Sam', 'Seth', 'Shane', 'Tanner', 'Terrell', 'Trey', 'Tristan', 'Tyler', 'Tyrone', 'Victor', 'Wesley', 'Xavier', 'Zach', 'Zion'];
+export const LAST_NAMES = ['Abbott', 'Adams', 'Alston', 'Baker', 'Barnes', 'Bell', 'Benson', 'Bishop', 'Blackwell', 'Booker', 'Boyd', 'Bradley', 'Brooks', 'Burke', 'Burns', 'Butler', 'Caldwell', 'Carter', 'Chambers', 'Clayton', 'Coleman', 'Cross', 'Dalton', 'Davenport', 'Dawson', 'Dixon', 'Douglas', 'Duncan', 'Eason', 'Ellis', 'Fields', 'Fisher', 'Fletcher', 'Ford', 'Foster', 'Franklin', 'Gaines', 'Gibson', 'Grady', 'Graham', 'Greene', 'Griffin', 'Hale', 'Hamilton', 'Hardy', 'Harmon', 'Hayes', 'Henderson', 'Hicks', 'Holland', 'Hooper', 'Howard', 'Hudson', 'Hughes', 'Ingram', 'Jennings', 'Keller', 'Kemp', 'Lambert', 'Lawson', 'Lewis', 'Lincoln', 'Logan', 'Lowe', 'Mack', 'Marshall', 'Mason', 'Maxwell', 'McCoy', 'Miles', 'Monroe', 'Moody', 'Morgan', 'Murphy', 'Nash', 'Newton', 'Nolan', 'Norris', 'Oliver', 'Owens', 'Palmer', 'Pierce', 'Porter', 'Powell', 'Quinn', 'Ramsey', 'Reed', 'Rhodes', 'Rice', 'Robinson', 'Rogers', 'Sanders', 'Sawyer', 'Shaw', 'Simmons', 'Spencer', 'Stanley', 'Steele', 'Sutton', 'Tate', 'Thornton', 'Tucker', 'Vaughn', 'Walker', 'Warren', 'Watts', 'Wells', 'Whitaker', 'Wiley', 'Winters', 'Wright', 'Young'];
+export const SUFFIXES = ['', '', '', '', '', '', 'Jr.', 'II', 'III'];
+/** School and its region (West, Midwest, South, Northeast). */
+export const SCHOOLS: [string, 'West' | 'Midwest' | 'South' | 'Northeast'][] = [
+  ['Alabama', 'South'], ['Georgia', 'South'], ['LSU', 'South'], ['Florida', 'South'], ['Texas', 'South'], ['Oklahoma', 'South'], ['Clemson', 'South'], ['Tennessee', 'South'],
+  ['Auburn', 'South'], ['Miami', 'South'], ['Florida State', 'South'], ['Texas A&M', 'South'], ['Ole Miss', 'South'], ['South Carolina', 'South'], ['North Carolina', 'South'], ['Louisville', 'South'],
+  ['Ohio State', 'Midwest'], ['Michigan', 'Midwest'], ['Wisconsin', 'Midwest'], ['Iowa', 'Midwest'], ['Nebraska', 'Midwest'], ['Penn State', 'Northeast'], ['Notre Dame', 'Midwest'], ['Minnesota', 'Midwest'],
+  ['Missouri', 'Midwest'], ['Kansas State', 'Midwest'], ['Michigan State', 'Midwest'], ['Illinois', 'Midwest'], ['Purdue', 'Midwest'], ['Indiana', 'Midwest'],
+  ['USC', 'West'], ['Oregon', 'West'], ['Washington', 'West'], ['UCLA', 'West'], ['Utah', 'West'], ['Stanford', 'West'], ['Arizona State', 'West'], ['Colorado', 'West'], ['Boise State', 'West'], ['Oregon State', 'West'],
+  ['Pittsburgh', 'Northeast'], ['Rutgers', 'Northeast'], ['Boston College', 'Northeast'], ['Syracuse', 'Northeast'], ['Maryland', 'Northeast'], ['Virginia Tech', 'South'], ['Cincinnati', 'Midwest'], ['Houston', 'South']
+];
+export const TRAITS: Record<string, string[]> = {
+  QB: ['Elite Arm', 'High IQ', 'Accurate', 'Mobile', 'Poised'], RB: ['Explosive', 'Power Runner', 'Elusive', 'Receiving Threat', 'Workhorse'],
+  WR: ['Deep Threat', 'Route Runner', 'Strong Hands', 'YAC Threat', 'Contested Catches'], TE: ['Blocker', 'Seam Threat', 'Reliable Hands', 'Athletic'],
+  OL: ['Anchor', 'Mauler', 'Quick Feet', 'Pass Protector', 'Wall'], DL: ['Power Rusher', 'Speed Rusher', 'Run Stuffer', 'Motor'],
+  LB: ['Run Stopper', 'Coverage Skills', 'Blitzer', 'Field General'], CB: ['Ball Hawk', 'Press Man', 'Fast', 'Zone Instincts'],
+  S: ['Range', 'Enforcer', 'Ball Hawk', 'Versatile'], K: ['Big Leg', 'Accurate']
+};
+export const HIDDEN_TRAITS = ['Clutch', 'Leader', 'Injury Prone', 'Late Bloomer', 'High Motor', 'Film Junkie', 'Character Concern', 'Competitor', 'Raw Talent', 'Durable'];

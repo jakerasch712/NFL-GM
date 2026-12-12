@@ -1,8 +1,7 @@
-import Papa from 'papaparse';
 import { Team, ScheduleMatch, Player, Position, PlayerPersonality } from '../types';
 
-const BASE_URL = 'https://github.com/nflverse/nflverse-data/releases/download';
-const TEAMS_URL = 'https://github.com/nflverse/nflverse-data/releases/download/teams/teams.csv';
+/** All nflverse data comes through the game server (/api/nflverse), which caches the release files. */
+const API = '/api/nflverse';
 
 export interface NFLVerseTeam {
   team_abbr: string;
@@ -17,86 +16,43 @@ export interface NFLVerseTeam {
   team_logo_espn: string;
 }
 
+async function getJson<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+  return response.json() as Promise<T>;
+}
+
 export const nflverseService = {
   async fetchTeams(): Promise<NFLVerseTeam[]> {
     try {
-      console.log(`Fetching NFL teams from: ${TEAMS_URL}`);
-      const response = await fetch(TEAMS_URL);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      
-      const csvText = await response.text();
-      return new Promise((resolve) => {
-        Papa.parse(csvText, {
-          header: true,
-          skipEmptyLines: true,
-          complete: (results) => {
-            resolve(results.data as NFLVerseTeam[]);
-          }
-        });
-      });
-    } catch (error) {
-      console.warn('NFLverse teams external data unavailable, using local TEAMS_DB default.');
+      return (await getJson<{ teams: NFLVerseTeam[] }>(`${API}/teams`)).teams;
+    } catch {
+      console.warn('NFLverse teams unavailable, using local TEAMS_DB default.');
       return [];
     }
   },
 
+  /** Games of one real season. Rows keep the nflverse column names (home_team, away_team, week, ...). */
   async fetchSchedules(year: number): Promise<any[]> {
     try {
-      // Use 2024 data for futuristic years as a base
-      const targetYear = year > 2024 ? 2024 : year;
-      const url = `${BASE_URL}/schedules/schedules_${targetYear}.csv`;
-      console.log(`Fetching schedules from: ${url}`);
-      const response = await fetch(url);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      
-      const csvText = await response.text();
-      return new Promise((resolve) => {
-        Papa.parse(csvText, {
-          header: true,
-          skipEmptyLines: true,
-          complete: (results) => {
-            resolve(results.data);
-          }
-        });
-      });
-    } catch (error) {
-      console.warn(`NFLverse schedules data for ${year} unavailable, using local default.`);
+      return (await getJson<{ games: any[] }>(`${API}/schedules?season=${year}`)).games;
+    } catch {
+      console.warn(`NFLverse schedule for ${year} unavailable, using local default.`);
       return [];
     }
   },
 
-  async fetchRosters(year: number): Promise<any[]> {
+  /**
+   * Active roster players. With no year the server picks the newest season that has a roster file
+   * (or NFLVERSE_SEASON), so the game follows the real league instead of a pinned year.
+   */
+  async fetchRosters(year?: number): Promise<any[]> {
     try {
-      // Use 2024 data for futuristic years as a base
-      const targetYear = year > 2024 ? 2024 : year;
-      const url = `${BASE_URL}/rosters/roster_${targetYear}.csv`;
-      console.log(`Fetching rosters from: ${url}`);
-      const response = await fetch(url);
-      
-      if (!response.ok) {
-        // Try alternate filename rosters_YEAR.csv if roster_YEAR.csv fails
-        const altUrl = `${BASE_URL}/rosters/rosters_${targetYear}.csv`;
-        console.log(`Retrying with alternate rosters URL: ${altUrl}`);
-        const altResponse = await fetch(altUrl);
-        
-        if (!altResponse.ok) {
-          throw new Error(`HTTP error! status: ${altResponse.status}`);
-        }
-        
-        const csvText = await altResponse.text();
-        return parseRosters(csvText);
-      }
-      
-      const csvText = await response.text();
-      return parseRosters(csvText);
-    } catch (error) {
-      console.warn(`NFLverse rosters data for ${year} unavailable, using local MOCK_PLAYERS default.`);
+      const query = year ? `?season=${year}` : '';
+      const data = await getJson<{ season: number; players: Record<string, string>[] }>(`${API}/rosters${query}`);
+      return parseRosters(data.players, data.season);
+    } catch {
+      console.warn('NFLverse rosters unavailable, using local MOCK_PLAYERS default.');
       return [];
     }
   },
@@ -167,7 +123,8 @@ function normalizePosition(pos: string): Position {
   return Position.WR; // fallback
 }
 
-function normalizeTeamAbbr(abbr: string): string {
+/** Maps nflverse and legacy codes to game team IDs. nflverse uses LA for the Rams. */
+export function normalizeTeamAbbr(abbr: string): string {
   if (!abbr) return 'FA';
   const a = abbr.toUpperCase().trim();
   if (['JAC', 'JAX'].includes(a)) return 'JAX';
@@ -180,36 +137,48 @@ function normalizeTeamAbbr(abbr: string): string {
   if (['NOR', 'NO'].includes(a)) return 'NO';
   if (['NEP', 'NE'].includes(a)) return 'NE';
   if (['SDR', 'LAC', 'SD'].includes(a)) return 'LAC';
-  if (['STL', 'LAR', 'RAM'].includes(a)) return 'LAR';
+  if (['LA', 'STL', 'LAR', 'RAM'].includes(a)) return 'LAR';
   return a;
 }
 
-function parseRosters(csvText: string): Promise<any[]> {
-  return new Promise((resolve) => {
-    Papa.parse(csvText, {
-      header: true,
-      skipEmptyLines: true,
-      complete: (results) => {
-        const players = (results.data as any[]).map(p => ({
-          id: p.gsis_id || p.pfr_id || Math.random().toString(),
-          name: p.full_name || p.player_name,
-          position: normalizePosition(p.position),
-          age: p.age ? parseInt(p.age) : 25,
-          overall: 70 + Math.floor(Math.random() * 25),
-          schemeOvr: 70, 
-          morale: 80,
-          fatigue: 100,
-          archetype: 'Standard',
-          personality: 'Normal',
-          scheme: 'Balanced',
-          developmentTrait: 'Normal',
-          potential: 'Normal',
-          stats: {},
-          contract: { years: 1, salary: 1, bonus: 0, guaranteed: 0, yearsLeft: 1, totalValue: 1, capHit: 1, deadCap: 0, voidYears: 0, startYear: 2026, totalLength: 1 },
-          teamId: normalizeTeamAbbr(p.team || p.team_abbr)
-        }));
-        resolve(players);
-      }
-    });
-  });
+/** Whole years between a birth date and 1 September of the season (the usual start of the NFL year). */
+export function ageOnSeasonStart(birthDate: string, season: number): number {
+  const born = new Date(birthDate);
+  if (Number.isNaN(born.getTime())) return 25;
+  const ref = new Date(Date.UTC(season, 8, 1));
+  let age = ref.getUTCFullYear() - born.getUTCFullYear();
+  if (ref.getUTCMonth() < born.getUTCMonth() || (ref.getUTCMonth() === born.getUTCMonth() && ref.getUTCDate() < born.getUTCDate())) age--;
+  return age;
+}
+
+/**
+ * Stand in overall (70 to 94) for players with no live rating. Derived from the player ID, so the same
+ * player gets the same value on every launch. The roster pipeline replaces it with a production based rating.
+ */
+export function placeholderOverall(id: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  return 70 + ((hash >>> 0) % 25);
+}
+
+function parseRosters(rows: Record<string, string>[], season: number): any[] {
+  return rows.map(p => ({
+    id: p.gsis_id,
+    gsisId: p.gsis_id,
+    name: p.full_name,
+    position: normalizePosition(p.position),
+    age: ageOnSeasonStart(p.birth_date, season),
+    overall: placeholderOverall(p.gsis_id),
+    schemeOvr: 70,
+    morale: 80,
+    fatigue: 100,
+    archetype: 'Standard',
+    personality: 'Normal',
+    scheme: 'Balanced',
+    developmentTrait: 'Normal',
+    potential: 'Normal',
+    stats: {},
+    contract: { years: 1, salary: 1, bonus: 0, guaranteed: 0, yearsLeft: 1, totalValue: 1, capHit: 1, deadCap: 0, voidYears: 0, startYear: 2026, totalLength: 1 },
+    teamId: normalizeTeamAbbr(p.team)
+  }));
 }

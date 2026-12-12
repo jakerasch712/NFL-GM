@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { Shield, Zap, Target, AlertCircle, Activity, ChevronRight, Clipboard, Flame, Award, TrendingUp, Sparkles, CheckCircle2, Sliders, UserCheck, Check, Brain, ChevronUp, Loader2, RefreshCw } from 'lucide-react';
 import { TEAMS_DB } from '../constants';
-import { Player, PositionGroup, ProgressionHistoryEntry } from '../types';
-import { SCHEDULE_2027 } from '../schedule';
+import { Player, PositionGroup, ProgressionHistoryEntry, ScheduleMatch } from '../types';
 import PlayerProgressionModal from './PlayerProgressionModal';
 import { getCoachTacticalAdvice } from '../services/geminiService';
 
@@ -12,6 +11,8 @@ interface GamePlanProps {
   allPlayers: Player[];
   setAllPlayers?: React.Dispatch<React.SetStateAction<Player[]>>;
   teams: Record<string, any>;
+  /** The season's games, from the season state in App. */
+  schedule: ScheduleMatch[];
 }
 
 interface GroupFocusSetting {
@@ -43,7 +44,8 @@ const GamePlan: React.FC<GamePlanProps> = ({
   currentWeek, 
   allPlayers, 
   setAllPlayers, 
-  teams 
+  teams,
+  schedule: SCHEDULE_2027
 }) => {
   const players = allPlayers.filter(p => p.teamId === selectedTeamId);
   const [activeTab, setActiveTab] = useState<'tactical' | 'scheme' | 'development'>('tactical');

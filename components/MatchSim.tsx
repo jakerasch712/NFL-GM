@@ -1,10 +1,16 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { OFFENSIVE_PLAYS, TEAMS_DB, MOCK_PLAYERS } from '../constants';
-import { SCHEDULE_2027 } from '../schedule';
 import { Play, GameEvent, Player, Position, AppView, HighlightPackage, HeadCoachProfile, PlayerComposureLevel, SidelineReactionType, SidelineConferenceLog, LastGameResult } from '../types';
 import { POST_GAME_PRESS_QUESTIONS } from '../data/hc09Data';
 import { Play as PlayIcon, Clock, ShieldAlert, Wind, ChevronUp, CloudRain, Sun, Zap, Activity, Trophy, BarChart2, Award, ListFilter, RotateCcw, Video, Film, Sparkles, Radio, Tv, Maximize2, RefreshCw, Thermometer, CloudSnow, Shield, Flag, MessageSquare, Headphones, Flame, AlertOctagon, CheckCircle2, UserCheck, HelpCircle, Brain } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { CALIBRATION } from '../engine/calibrationData';
+import { createGame, stepGame, SIM_TUNING, GameState, SimContext, createRng } from '../engine/sim';
+import {
+  addEventToStats, adjustUnits, awardChallenge, buildMatchContext, coachBonusPoints, COMPOSURE_RATING_POINTS, emptySideStats,
+  leagueUnits, playToCall, toGameEvent, winProbability
+} from '../engine/sim/session';
+
 
 export interface WeatherConfig {
   type: 'Clear' | 'Snow' | 'Windy' | 'Rain' | 'Dome';
@@ -76,7 +82,17 @@ const WEATHER_PRESETS: Record<string, WeatherConfig> = {
   }
 };
 
+/** The scheduled game this screen plays. It comes from the season, so the opponent and the site are never guessed here. */
+export interface MatchFixture {
+  year: number;
+  opponentId: string;
+  /** True when the player's team hosts. Away games and neutral sites carry no home rating bonus (see buildContext). */
+  isHome: boolean;
+  neutral: boolean;
+}
+
 interface MatchSimProps {
+  fixture: MatchFixture;
   selectedTeamId: string;
   currentWeek?: number;
   allPlayers: Player[];
@@ -94,7 +110,7 @@ interface ScoringEvent {
   quarter: number;
   timeLeft: string;
   teamId: string;
-  type: 'TD' | 'FG';
+  type: 'TD' | 'FG' | 'SAF';
   description: string;
   score: {
     home: number;
@@ -119,7 +135,8 @@ const normalizeTeamCode = (code: string) => {
   return c;
 };
 
-const MatchSim: React.FC<MatchSimProps> = ({ 
+const MatchSim: React.FC<MatchSimProps> = ({
+  fixture, 
   selectedTeamId, 
   currentWeek = 1, 
   allPlayers, 
@@ -181,53 +198,10 @@ const MatchSim: React.FC<MatchSimProps> = ({
   };
 
   // Detailed Match Statistics State
-  const [matchStats, setMatchStats] = useState({
-    home: {
-      passYds: 0,
-      rushYds: 0,
-      passTds: 0,
-      rushTds: 0,
-      passAtt: 0,
-      passComp: 0,
-      rushAtt: 0,
-      intsThrown: 0,
-      fumblesLost: 0,
-      sacksAllowed: 0,
-      fgMade: 0,
-      fgAtt: 0,
-    },
-    away: {
-      passYds: 0,
-      rushYds: 0,
-      passTds: 0,
-      rushTds: 0,
-      passAtt: 0,
-      passComp: 0,
-      rushAtt: 0,
-      intsThrown: 0,
-      fumblesLost: 0,
-      sacksAllowed: 0,
-      fgMade: 0,
-      fgAtt: 0,
-    }
-  });
+  const [matchStats, setMatchStats] = useState({ home: emptySideStats(), away: emptySideStats() });
 
-  useEffect(() => {
-    // Find opponent from schedule for currentWeek or upcoming
-    const normTeam = normalizeTeamCode(selectedTeamId);
-    const nextMatch = SCHEDULE_2027.find(m => 
-      m.week === currentWeek && (normalizeTeamCode(m.homeTeamId) === normTeam || normalizeTeamCode(m.awayTeamId) === normTeam)
-    ) || SCHEDULE_2027.find(m => 
-      m.week >= currentWeek && (normalizeTeamCode(m.homeTeamId) === normTeam || normalizeTeamCode(m.awayTeamId) === normTeam)
-    );
-
-    if (nextMatch) {
-      const oppId = normalizeTeamCode(nextMatch.homeTeamId) === normTeam ? nextMatch.awayTeamId : nextMatch.homeTeamId;
-      setOpponentTeamId(oppId);
-    } else {
-      setOpponentTeamId(Object.keys(teams).find(id => normalizeTeamCode(id) !== normTeam) || 'KC');
-    }
-  }, [selectedTeamId, currentWeek, teams]);
+  // The opponent is whoever the season schedule says.
+  useEffect(() => { setOpponentTeamId(fixture.opponentId); }, [fixture.opponentId]);
   
   const [activeWeatherPreset, setActiveWeatherPreset] = useState<WeatherConfig>(WEATHER_PRESETS['Clear']);
   const [gameState, setGameState] = useState({
@@ -304,15 +278,11 @@ const MatchSim: React.FC<MatchSimProps> = ({
     setIsReviewingChallenge(true);
 
     setTimeout(() => {
-      const isOverturned = Math.random() < 0.65;
+      const engine = engineRef.current;
+      const isOverturned = createRng(`${engine?.seed ?? 'match'}/challenge/${challengesLeft}`).chance(0.65);
       if (isOverturned) {
+        if (engine) { engineRef.current = awardChallenge(engine); syncFromEngine(engineRef.current); }
         setChallengeNotice('CALL OVERTURNED BY REFEREE BOOTH! First Down awarded (+6 Yards).');
-        setGameState(prev => ({
-          ...prev,
-          ballOn: Math.min(99, prev.ballOn + 6),
-          down: 1,
-          distance: 10
-        }));
       } else {
         setChallengeNotice('CALL STANDS! The ruling on the field is confirmed. Timeout charged.');
         setHomeTimeouts(prev => Math.max(0, prev - 1));
@@ -330,7 +300,7 @@ const MatchSim: React.FC<MatchSimProps> = ({
     const hasMotivatorSkill = coachProfile?.unlockedSkillIds?.includes('mot_sideline') ?? false;
 
     if (reaction === 'CHEW_OUT') {
-      const roll = Math.random();
+      const roll = createRng(`${engineRef.current?.seed ?? 'match'}/sideline/${player.id}/${engineRef.current?.playNumber ?? 0}`).next();
       if (roll < (hasMotivatorSkill ? 0.75 : 0.55)) {
         next = 'ON_FIRE';
         feedback = `FIRED UP! ${player.name} responded with ruthless intensity! Composure locked to ON FIRE!`;
@@ -367,327 +337,112 @@ const MatchSim: React.FC<MatchSimProps> = ({
     return 'STANDARD TEMPO // Base personnel on field. Balanced run/pass execution recommended.';
   };
 
-  const calculateOutcome = (play: Play): GameEvent => {
-    const isUserOffense = gameState.possession === 'HOME';
-    const offTeamId = isUserOffense ? selectedTeamId : opponentTeamId;
-    
-    const roster = getTeamRoster(offTeamId);
-    const qb = roster.find(p => p.position === Position.QB) || roster[0] || { name: 'Quarterback', overall: 80, schemeOvr: 80, id: 'qb_def' };
-    const topWr = roster.find(p => p.position === Position.WR) || roster[0] || { name: 'Wide Receiver', overall: 80, id: 'wr_def' };
-    
-    // Global Multipliers based on Climate Weather Preset
-    const hfaBoost = isUserOffense ? 3 : 0; // Home Field Advantage
-    const weather = gameState.weather || activeWeatherPreset;
-    const passAccMod = weather.passModifier ?? 1.0;
-    const rushEffMod = weather.rushModifier ?? 1.0;
-    const fumbleRiskMod = weather.fumbleRisk ?? 0.015;
-    const kickingMod = weather.kickingModifier ?? 1.0;
-    const windPen = weather.windSpeed > 12 ? (weather.windSpeed - 12) * 0.008 : 0;
-
-    let yardage = 0;
-    let description = '';
-    let isScore = false;
-    let type: GameEvent['type'] = play.type;
-
-    if (play.type === 'Special') {
-      if (play.name === 'Field Goal') {
-        const distance = 100 - gameState.ballOn + 17;
-        const successProb = ((distance < 40 ? 0.95 : distance < 50 ? 0.75 : 0.45) - windPen) * kickingMod;
-        
-        if (Math.random() < Math.max(0.05, successProb)) {
-          isScore = true;
-          description = `FIELD GOAL GOOD! A ${distance}-yard kick splits the uprights despite ${weather.type.toLowerCase()} weather.`;
-        } else {
-          description = `MISSED FIELD GOAL! The ${distance}-yard attempt is blown off course by ${weather.windSpeed} MPH winds.`;
-          type = 'Turnover';
-        }
-      } else if (play.name === 'Punt') {
-        yardage = Math.floor((Math.random() * 15 + 35 - (weather.windSpeed / 3)) * kickingMod);
-        description = `PUNT! A high spiraling kick for ${Math.floor(yardage)} yards.`;
-        type = 'Turnover';
-      }
-      return { description, yardage, isScore, type };
-    }
-
-    // GDD Refined Simulation Engine Formulas with Weather Climate Modifiers & HC09 Perks
-    const prepScore = coachProfile?.opponentPrepScore ?? 35;
-    const prepBonus = isUserOffense ? (prepScore >= 80 ? 0.08 : prepScore >= 50 ? 0.04 : 0) : 0;
-    const isRedZone = gameState.ballOn >= 80;
-    const hasRedZonePerk = isUserOffense && (coachProfile?.unlockedSkillIds?.includes('tac_redzone') ?? false);
-    const rzBonus = (isRedZone && hasRedZonePerk) ? 0.18 : 0;
-    const isThirdDownShort = gameState.down === 3 && gameState.distance <= 6;
-    const hasThirdDownPerk = isUserOffense && (coachProfile?.unlockedSkillIds?.includes('tac_third_down') ?? false);
-    const thirdDownBonus = (isThirdDownShort && hasThirdDownPerk) ? 0.15 : 0;
-
-    // Live Composure Adjustments (HC09 System)
-    const qbComp = playerComposures[qb.id] || 'COMPOSED';
-    const qbCompMod = qbComp === 'ON_FIRE' ? 0.08 : qbComp === 'HOT' ? 0.04 : qbComp === 'RATTLED' ? -0.09 : 0;
-
-    if (play.type === 'Pass') {
-      const qbAcc = (((qb.schemeOvr || qb.overall) + hfaBoost) / 100) * passAccMod + qbCompMod + prepBonus + rzBonus + thirdDownBonus;
-      const wrCth = ((topWr.overall) / 100) * passAccMod;
-      const dbCov = 0.82;
-      const pressure = Math.random() * 0.3;
-      
-      const pComp = (0.45 + (qbAcc * 0.3) + (wrCth * 0.2) - (dbCov * 0.4) - (pressure * 0.15)) - windPen;
-      const roll = Math.random();
-
-      if (roll < (0.025 + (1 - passAccMod) * 0.05)) {
-        type = 'Turnover';
-        description = `INTERCEPTED! The QB misread coverage in adverse ${weather.type} climate.`;
-        yardage = 0;
-        // Turnovers rattle players unless coach has Iron Composure perk
-        if (!coachProfile?.unlockedSkillIds?.includes('mot_composure')) {
-          setPlayerComposures(prev => ({ ...prev, [qb.id]: 'RATTLED' }));
-        }
-      } else if (roll < pComp) {
-        const isBigPlay = Math.random() < (((qb.overall / 300) * passAccMod) + (qbComp === 'ON_FIRE' ? 0.1 : 0));
-        yardage = isBigPlay ? Math.floor(Math.random() * 25) + 20 : Math.floor(Math.random() * 12) + 4;
-        description = `Complete to ${topWr.name} for ${yardage} yards.`;
-      } else {
-        const isSack = Math.random() < 0.12;
-        if (isSack) {
-          yardage = -Math.floor(Math.random() * 7) - 3;
-          description = `SACK! The pocket collapsed for a ${Math.abs(yardage)} yard loss.`;
-          if (Math.random() < 0.4) {
-            setPlayerComposures(prev => ({ ...prev, [qb.id]: 'RATTLED' }));
-          }
-        } else {
-          description = `Incomplete pass intended for ${topWr.name}.`;
-        }
-      }
-    } else if (play.type === 'Run') {
-      const rb = roster.find(p => p.position === Position.RB) || roster[0] || { name: 'Running Back', overall: 80, id: 'rb_def' };
-      const rbComp = playerComposures[rb.id] || 'COMPOSED';
-      const rbCompMod = rbComp === 'ON_FIRE' ? 0.08 : rbComp === 'HOT' ? 0.04 : rbComp === 'RATTLED' ? -0.06 : 0;
-      const rbPower = (((rb.overall + hfaBoost) / 100) * rushEffMod) + rbCompMod + prepBonus + rzBonus + thirdDownBonus;
-      const linePush = 0.75 * rushEffMod;
-      
-      const successProb = 0.55 + (rbPower * 0.1) + (linePush * 0.1);
-      const roll = Math.random();
-
-      if (roll < fumbleRiskMod) {
-        type = 'Turnover';
-        description = `FUMBLE! Loose ball stripped on slippery field conditions during ${weather.label}.`;
-        yardage = 1;
-        if (!coachProfile?.unlockedSkillIds?.includes('mot_composure')) {
-          setPlayerComposures(prev => ({ ...prev, [rb.id]: 'RATTLED' }));
-        }
-      } else if (roll < successProb) {
-        const isBigPlay = Math.random() < ((rb.overall / 400) * rushEffMod);
-        yardage = isBigPlay ? Math.floor(Math.random() * 30) + 15 : Math.floor(Math.random() * 7) + 2;
-        description = `${rb.name} clears a path for ${yardage} yards.`;
-      } else {
-        yardage = Math.floor(Math.random() * 3) - 2;
-        description = yardage < 0 ? `Stuffed behind the line for a loss.` : `Met at the line for no gain.`;
-      }
-    }
-
-    // TD Check
-    if (gameState.ballOn + yardage >= 100 && type !== 'Turnover') {
-      isScore = true;
-      yardage = 100 - gameState.ballOn;
-      description = `TOUCHDOWN! ${play.name} capped by a brilliant effort!`;
-    }
-
-    return { description, yardage, isScore, type };
+  /** Moves every figure the screen shows to the engine state. The engine is the single source of truth. */
+  const syncFromEngine = (state: GameState) => {
+    setGameState(prev => ({
+      ...prev,
+      down: state.down, distance: state.distance, ballOn: state.ballOn, quarter: state.quarter,
+      homeScore: state.score.home, awayScore: state.score.away, possession: state.possession === 'home' ? 'HOME' : 'AWAY'
+    }));
+    setTimeRemaining(state.clock);
+    setWinProb(winProbability(state, 'home', SIM_TUNING.quarterSeconds));
   };
 
-  const handlePlayCall = (play: Play) => {
-    if (isSimulating || isGameOver) return;
+  // Ratings for every team in the league and the league mean (the engine measures edges against it).
+  const league = useMemo(() => leagueUnits(allPlayers, normalizeTeamCode), [allPlayers]);
+
+  /** Engine context for one snap. Live composure and coaching perks move the offense's units by rating points. */
+  const buildContext = (situation: { ballOn: number; down: number; distance: number }): SimContext => {
+    const flat = league.average;
+    const adjust = (teamId: string, isUser: boolean) => {
+      const roster = getTeamRoster(teamId);
+      const qb = roster.find(p => p.position === Position.QB);
+      const rb = roster.find(p => p.position === Position.RB);
+      const offense = isUser ? coachBonusPoints(
+        { prepScore: coachProfile?.opponentPrepScore ?? 35, redZonePerk: coachProfile?.unlockedSkillIds?.includes('tac_redzone') ?? false, thirdDownPerk: coachProfile?.unlockedSkillIds?.includes('tac_third_down') ?? false },
+        situation
+      ) : 0;
+      return adjustUnits(league.byTeam.get(normalizeTeamCode(teamId)) ?? flat, {
+        qb: qb ? COMPOSURE_RATING_POINTS[playerComposures[qb.id] || 'COMPOSED'] : 0,
+        rb: rb ? COMPOSURE_RATING_POINTS[playerComposures[rb.id] || 'COMPOSED'] : 0,
+        offense
+      });
+    };
+    return buildMatchContext({
+      cal: CALIBRATION, homeId: selectedTeamId, awayId: opponentTeamId, homeUnits: adjust(selectedTeamId, true), awayUnits: adjust(opponentTeamId, false),
+      leagueAverage: flat, weather: gameState.weather || activeWeatherPreset,
+      // The engine's home side is always the player's team on this screen. The home rating bonus is therefore only
+      // right when the player hosts at a real home site; away and neutral games get no bonus at all (known gap:
+      // an away game is not tilted toward the host).
+      tuning: fixture.isHome && !fixture.neutral ? undefined : { ...SIM_TUNING, homeFieldRatingBonus: 0 }
+    });
+  };
+
+  // One engine game per fixture. The seed is fixed by the fixture, so the same calls replay the same game.
+  const engineRef = useRef<GameState | null>(null);
+  useEffect(() => {
+    if (!opponentTeamId) return;
+    const state = createGame(`${fixture.year}/${selectedTeamId}/${opponentTeamId}/w${currentWeek}`, buildContext({ ballOn: 25, down: 1, distance: 10 }));
+    engineRef.current = state;
+    syncFromEngine(state);
+  }, [opponentTeamId, selectedTeamId, currentWeek]);
+
+  /** Plays one snap. The user passes the play they called; with no play the CPU calls it (the opponent's turn). */
+  const handlePlayCall = (play?: Play) => {
+    const engine = engineRef.current;
+    if (!engine || isSimulating || isGameOver || engine.final) return;
     setIsSimulating(true);
 
-    // HC09 Tempo-Driven Play Clock Drain
-    let playTime = Math.floor(Math.random() * 15) + 18; // Default 18-33s
-    if (activeTempo === 'HURRY_UP') {
-      playTime = Math.floor(Math.random() * 8) + 6; // 6-14s fast pace
-    } else if (activeTempo === 'CHEW_CLOCK') {
-      playTime = Math.floor(Math.random() * 8) + 34; // 34-42s clock bleed
-    }
-
-    const nextTime = Math.max(0, timeRemaining - playTime);
-
     setTimeout(() => {
-      const outcome = calculateOutcome(play);
-      setLastEvent(outcome);
-      setPlayHistory(prev => [outcome, ...prev]);
+      const ctx = buildContext(engine);
+      const userBall = engine.possession === 'home';
+      const { state, event } = stepGame(engine, ctx, { call: play ? playToCall(play) : undefined, tempo: userBall ? activeTempo : undefined });
+      engineRef.current = state;
 
-      const possessionKey = gameState.possession === 'HOME' ? 'home' : 'away';
+      const feed = toGameEvent(event);
+      setLastEvent(feed);
+      setPlayHistory(prev => [feed, ...prev]);
+      setMatchStats(prev => ({ ...prev, [event.offense]: addEventToStats(prev[event.offense], event) }));
 
-      // Capture Match stats details
-      setMatchStats(prev => {
-        const nextStats = JSON.parse(JSON.stringify(prev));
-        const active = nextStats[possessionKey];
-
-        if (play.type === 'Pass') {
-          active.passAtt += 1;
-          if (outcome.description.includes('Complete')) {
-            active.passComp += 1;
-            active.passYds += outcome.yardage;
-          } else if (outcome.description.includes('SACK')) {
-            active.sacksAllowed += 1;
-            active.passYds += outcome.yardage; // Negative yardage
-          } else if (outcome.description.includes('INTERCEPTED')) {
-            active.intsThrown += 1;
-          }
-        } else if (play.type === 'Run') {
-          active.rushAtt += 1;
-          if (outcome.description.includes('FUMBLE')) {
-            active.fumblesLost += 1;
-          } else {
-            active.rushYds += outcome.yardage;
-          }
-        } else if (play.type === 'Special') {
-          if (play.name === 'Field Goal') {
-            active.fgAtt += 1;
-            if (outcome.isScore) {
-              active.fgMade += 1;
-            }
-          }
-        }
-
-        if (outcome.isScore && !outcome.description.includes('FIELD GOAL')) {
-          if (play.type === 'Pass') active.passTds += 1;
-          if (play.type === 'Run') active.rushTds += 1;
-        }
-
-        return nextStats;
-      });
-
-      // Capture scoring timeline
-      if (outcome.isScore) {
-        const addedHomePoints = outcome.description.includes('FIELD GOAL') ? 3 : 7;
-        const currentHomeScore = gameState.possession === 'HOME' ? gameState.homeScore + addedHomePoints : gameState.homeScore;
-        const currentAwayScore = gameState.possession === 'AWAY' ? gameState.awayScore + addedHomePoints : gameState.awayScore;
-
-        setScoringSummary(prev => [
-          ...prev,
-          {
-            quarter: gameState.quarter,
-            timeLeft: formatTime(nextTime),
-            teamId: gameState.possession === 'HOME' ? selectedTeamId : opponentTeamId,
-            type: outcome.description.includes('FIELD GOAL') ? 'FG' : 'TD',
-            description: outcome.description,
-            score: {
-              home: currentHomeScore,
-              away: currentAwayScore
-            }
-          }
-        ]);
+      // Mistakes rattle the quarterback and running back unless the coach has the Iron Composure perk.
+      const ironComposure = coachProfile?.unlockedSkillIds?.includes('mot_composure') ?? false;
+      const offenseRoster = getTeamRoster(event.offense === 'home' ? selectedTeamId : opponentTeamId);
+      const qb = offenseRoster.find(p => p.position === Position.QB);
+      const rb = offenseRoster.find(p => p.position === Position.RB);
+      const rattled = (id: string) => setPlayerComposures(prev => ({ ...prev, [id]: 'RATTLED' }));
+      if (!ironComposure) {
+        if (event.outcome === 'interception' && qb) rattled(qb.id);
+        if (event.outcome === 'sack' && qb && createRng(`${state.seed}/composure/p${event.playNumber}`).chance(0.4)) rattled(qb.id);
+        if (event.turnover === 'fumble' && event.outcome === 'run' && rb) rattled(rb.id);
       }
 
-      updateGameState(outcome);
-      setTimeRemaining(nextTime);
+      if (event.points) {
+        const kind = event.points.kind;
+        const left = Math.max(0, event.clockBefore - event.secondsUsed);
+        setScoringSummary(prev => [...prev, {
+          quarter: event.quarter, timeLeft: formatTime(left), teamId: event.points!.side === 'home' ? selectedTeamId : opponentTeamId,
+          type: kind === 'touchdown' ? 'TD' : kind === 'safety' ? 'SAF' : 'FG', description: event.description,
+          score: { home: state.score.home, away: state.score.away }
+        }]);
+      }
+
+      syncFromEngine(state);
       setIsSimulating(false);
-
-      // Fluctuating Win Probability calculations
-      setWinProb(prev => {
-          let change = 0;
-          if (outcome.isScore) change = 6;
-          else if (outcome.yardage > 15) change = 3;
-          else if (outcome.yardage < 0) change = -2;
-          else if (outcome.type === 'Turnover') change = -12;
-          
-          return Math.min(99, Math.max(1, prev + (gameState.possession === 'HOME' ? change : -change)));
-      });
-
-      if (nextTime <= 0) {
-        setIsGameOver(true);
-      }
-
+      if (state.final) setIsGameOver(true);
     }, 1500);
   };
 
-  const updateGameState = (event: GameEvent) => {
-    setGameState(prev => {
-        let nextState = { ...prev };
-
-        // Handle Quarters transition dynamically
-        if (timeRemaining <= 7.5 * 60 && prev.quarter === 1) {
-          nextState.quarter = 2;
-        }
-
-        if (event.isScore) {
-            if (prev.possession === 'HOME') nextState.homeScore += event.description.includes('FIELD GOAL') ? 3 : 7;
-            else nextState.awayScore += event.description.includes('FIELD GOAL') ? 3 : 7;
-            
-            nextState.possession = prev.possession === 'HOME' ? 'AWAY' : 'HOME';
-            nextState.ballOn = 25;
-            nextState.down = 1;
-            nextState.distance = 10;
-            return nextState;
-        }
-
-        if (event.type === 'Turnover') {
-            nextState.possession = prev.possession === 'HOME' ? 'AWAY' : 'HOME';
-            nextState.ballOn = 100 - (prev.ballOn + event.yardage);
-            nextState.down = 1;
-            nextState.distance = 10;
-            return nextState;
-        }
-
-        let newBallOn = prev.ballOn + event.yardage;
-        let newDown = prev.down + 1;
-        let newDist = prev.distance - event.yardage;
-
-        if (newDist <= 0) {
-            newDown = 1;
-            newDist = 10;
-            if (newBallOn > 90) newDist = 100 - newBallOn;
-        }
-
-        if (newDown > 4) {
-            nextState.possession = prev.possession === 'HOME' ? 'AWAY' : 'HOME';
-            nextState.ballOn = 100 - newBallOn;
-            nextState.down = 1;
-            nextState.distance = 10;
-            return nextState;
-        }
-
-        return {
-            ...prev,
-            quarter: nextState.quarter,
-            ballOn: newBallOn,
-            down: newDown,
-            distance: newDist
-        };
-    });
-  };
-
-  // Auto-simulate opponent turn
+  // The opponent's snaps: the engine's CPU calls the play.
   useEffect(() => {
     if (gameState.possession === 'AWAY' && !isSimulating && !isGameOver) {
-        const timer = setTimeout(() => {
-            const randomPlay = OFFENSIVE_PLAYS[Math.floor(Math.random() * (OFFENSIVE_PLAYS.length - 2))]; 
-            handlePlayCall(randomPlay);
-        }, 1800);
-        return () => clearTimeout(timer);
+      const timer = setTimeout(() => handlePlayCall(), 1800);
+      return () => clearTimeout(timer);
     }
-  }, [gameState.possession, isSimulating, isGameOver]);
+  }, [gameState.possession, isSimulating, isGameOver, gameState.down, gameState.ballOn]);
 
   // Saves career records and finishes session
   const saveAndExitGame = () => {
-    // 1. Update team Standings / W-L record
-    setTeams(prev => {
-      const nextTeams = { ...prev };
-      const homeTeam = nextTeams[selectedTeamId];
-      const awayTeam = nextTeams[opponentTeamId];
-      if (homeTeam && awayTeam) {
-        const [hw, hl, ht] = homeTeam.record.split('-').map(Number);
-        const [aw, al, at] = awayTeam.record.split('-').map(Number);
-        if (gameState.homeScore > gameState.awayScore) {
-          homeTeam.record = `${hw + 1}-${hl}-${ht}`;
-          awayTeam.record = `${aw}-${al + 1}-${at}`;
-        } else if (gameState.awayScore > gameState.homeScore) {
-          homeTeam.record = `${hw}-${hl + 1}-${ht}`;
-          awayTeam.record = `${aw + 1}-${al}-${at}`;
-        } else {
-          homeTeam.record = `${hw}-${hl}-${ht + 1}`;
-          awayTeam.record = `${aw}-${al}-${at + 1}`;
-        }
-      }
-      return nextTeams;
-    });
+    // 1. The W-L record is not written here: the season stores the score (App) and every record is derived from it.
 
     // 2. Accumulate simulated stats into active Player profiles
     setAllPlayers(prev => {
@@ -758,7 +513,7 @@ const MatchSim: React.FC<MatchSimProps> = ({
         userScore: gameState.homeScore,
         opponentScore: gameState.awayScore,
         userWon: isWin,
-        isHome: true,
+        isHome: fixture.isHome,
         gameNarrative: isWin 
           ? `Resolute ${gameState.homeScore}-${gameState.awayScore} victory over ${oppTeam.city} ${oppTeam.name}.`
           : `Disappointing ${gameState.awayScore}-${gameState.homeScore} defeat against ${oppTeam.city} ${oppTeam.name}.`,
@@ -1321,7 +1076,7 @@ const MatchSim: React.FC<MatchSimProps> = ({
                           userScore: gameState.homeScore,
                           opponentScore: gameState.awayScore,
                           userWon: isWin,
-                          isHome: true,
+                          isHome: fixture.isHome,
                           gameNarrative: isWin 
                             ? `Resolute ${gameState.homeScore}-${gameState.awayScore} victory over ${oppTeam.city} ${oppTeam.name}.`
                             : `Disappointing ${gameState.awayScore}-${gameState.homeScore} defeat against ${oppTeam.city} ${oppTeam.name}.`,

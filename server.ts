@@ -4,6 +4,7 @@ import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import { createRosterRouter } from './server/routes/rosters';
+import { createNflverseRouter } from './server/routes/nflverse';
 
 const app = express();
 const PORT = 3000;
@@ -106,6 +107,9 @@ Make sure all primary units (Offensive Line, Secondary, Pass Catchers, Defensive
 
 // Live rosters: NFL.com via Firecrawl, with cache and snapshot fallback (see server/rosters).
 app.use('/api/rosters', createRosterRouter());
+
+// nflverse teams, rosters, schedules and the sim calibration snapshot (server side fetch with disk cache).
+app.use('/api/nflverse', createNflverseRouter());
 
 app.post('/api/rosters/live-search', async (req, res) => {
   try {
