@@ -376,7 +376,8 @@ export enum AppView {
   STAFF = 'STAFF',
   SCOUTING = 'SCOUTING',
   HALL_OF_FAME = 'HALL_OF_FAME',
-  SEASON = 'SEASON'
+  SEASON = 'SEASON',
+  OFFSEASON = 'OFFSEASON'
 }
 
 export interface HallOfFamer {
@@ -466,6 +467,8 @@ export interface DraftProspect {
   deepTraits?: string[];
   interviewNotes?: string;
   interviewStatus?: 'NONE' | 'SCHEDULED' | 'COMPLETED';
+  /** Age on draft day (generated classes only). */
+  age?: number;
 }
 
 export interface TradeRecord {

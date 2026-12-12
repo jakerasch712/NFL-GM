@@ -16,7 +16,8 @@ const franchise = (week = 1): FranchiseState => ({
   selectedTeamId: teamId, currentView: 'DASHBOARD', teams: TEAMS_DB, allPlayers: MOCK_PLAYERS, coaches: MOCK_COACHES, tradeHistory: [],
   prospects: DRAFT_CLASS, scouts: MOCK_SCOUTS, picks: INITIAL_PICKS, teamBudget: 255.4, coachProfile: INITIAL_HEAD_COACH_PROFILE,
   leagueState: { currentPhase: LeaguePhase.REGULAR_SEASON, week, year: 2027, salaryCap: 255.4, difficulty: 'Simulation' }, lastGameResult: null,
-  season: createSeason(2027, Object.values(TEAMS_DB).map((t: any) => ({ id: t.id, division: t.division }))), seasonHistory: []
+  season: createSeason(2027, Object.values(TEAMS_DB).map((t: any) => ({ id: t.id, division: t.division }))), seasonHistory: [],
+  offseason: null, retired: []
 });
 let tick = 0;
 const clock = () => new Date(Date.UTC(2027, 0, 1, 0, 0, tick++));
@@ -126,4 +127,12 @@ test('save: a version 1 save stuck in the old playoff phase restarts the regular
   const { season: _s, seasonHistory: _h, ...v1 } = franchise(1);
   const stuck = migrateState({ ...v1, leagueState: { ...v1.leagueState, currentPhase: LeaguePhase.PLAYOFFS, week: 1 } }, 1);
   assert.equal(stuck.leagueState.currentPhase, LeaguePhase.REGULAR_SEASON);
+});
+
+test('save: a version 2 franchise is migrated with no offseason and nobody retired', () => {
+  const { offseason, retired, ...old } = franchise();
+  const migrated = migrateState(old, 2);
+  assert.equal(migrated.offseason, null);
+  assert.deepEqual(migrated.retired, []);
+  validateState(migrated);
 });

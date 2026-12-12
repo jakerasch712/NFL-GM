@@ -3,10 +3,11 @@
  * schema version so old saves can be migrated forward and saves from a newer build are refused, never overwritten.
  */
 import { SeasonState, SeasonSummary } from '../season';
+import type { OffseasonState, RetiredRecord } from '../offseason/types';
 import { Coach, DraftPick, DraftProspect, HeadCoachProfile, LastGameResult, LeagueState, Player, Scout, TradeRecord } from '../../types';
 
 /** Bump when FranchiseState changes shape and add a migration for the previous version in migrations.ts. */
-export const SAVE_SCHEMA_VERSION = 2;
+export const SAVE_SCHEMA_VERSION = 3;
 export const SAVE_FORMAT = 'nfl-gm-save';
 
 /** Everything that makes up a franchise. Plain JSON only: no Date, Map, Set, class instances or functions. */
@@ -28,6 +29,10 @@ export interface FranchiseState {
   season: SeasonState;
   /** One line per finished season (added in schema 2). */
   seasonHistory: SeasonSummary[];
+  /** The offseason in progress, or null during a season (added in schema 3). */
+  offseason: OffseasonState | null;
+  /** Players who retired, one slim record each (added in schema 3). */
+  retired: RetiredRecord[];
 }
 
 export type SaveKind = 'auto' | 'auto_previous' | 'manual';

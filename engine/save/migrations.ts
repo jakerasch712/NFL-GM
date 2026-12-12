@@ -25,7 +25,9 @@ export const MIGRATIONS: Record<number, (state: any) => any> = {
       season: createSeason(state.leagueState.year, teamList),
       seasonHistory: []
     };
-  }
+  },
+  /** 2 to 3: the offseason. No offseason in progress and nobody has retired yet. */
+  2: (state: any) => ({ ...state, offseason: null, retired: [] })
 };
 
 /** Brings a state from `fromVersion` up to the current schema. A save from a newer build is refused so it is never damaged. */

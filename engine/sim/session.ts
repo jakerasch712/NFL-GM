@@ -84,6 +84,8 @@ export function adjustUnits(units: TeamUnits, adjustment: { qb?: number; rb?: nu
 export function leagueUnits(players: Player[], teamKey: (teamId: string) => string): { byTeam: Map<string, TeamUnits>; average: TeamUnits } {
   const grouped = new Map<string, Player[]>();
   for (const player of players) {
+    // Free agents and retired players are not on any team: they must not pull the league average.
+    if (!player.teamId || player.teamId === 'FA') continue;
     const key = teamKey(player.teamId);
     if (!key) continue;
     const list = grouped.get(key);

@@ -16,6 +16,7 @@ import PlayerProgressionModal from './components/PlayerProgressionModal';
 import CoachOffice from './components/CoachOffice';
 import SeasonView from './components/SeasonView';
 import MatchGate from './components/MatchGate';
+import OffseasonView from './components/OffseasonView';
 import { AppView, ScheduleMatch, DraftProspect, DraftPick, Scout, LeagueState, LeaguePhase, Player, Coach, TradeRecord, ProgressionWeekSummary, HeadCoachProfile, LastGameResult } from './types';
 import { DRAFT_CLASS, INITIAL_PICKS, MOCK_SCOUTS, TEAMS_DB, MOCK_PLAYERS, MOCK_COACHES } from './constants';
 import { ensureFullTeamRosters, REAL_NFL_PLAYERS } from './data/nflRosters';
@@ -28,6 +29,7 @@ import { Sparkles, TrendingUp, Award, Crown } from 'lucide-react';
 import SaveManager, { SaveStatusBadge } from './components/SaveManager';
 import { useFranchiseSave } from './hooks/useFranchiseSave';
 import { FranchiseState } from './engine/save';
+import { beginOffseason, capSpace, finishOffseason, OffseasonError, OffseasonState, RetiredRecord, Step } from './engine/offseason';
 import { CALIBRATION } from './engine/calibrationData';
 import {
   advanceFranchise, advanceLabel, applyRecords, buildSimLeague, computeStandings, createSeason, gameFor, recordCoachedResult, SeasonState,
@@ -117,11 +119,14 @@ const App: React.FC = () => {
   // The season: schedule, scores and playoff bracket. Team records are derived from it.
   const [season, setSeason] = useState<SeasonState>(() => createSeason(2027, seasonTeams(TEAMS_DB)));
   const [seasonHistory, setSeasonHistory] = useState<SeasonSummary[]>([]);
+  // The offseason in progress (null during a season) and the players who retired.
+  const [offseason, setOffseason] = useState<OffseasonState | null>(null);
+  const [retired, setRetired] = useState<RetiredRecord[]>([]);
 
   // ----- Save system -----
   const franchise: FranchiseState = useMemo(() => ({
-    selectedTeamId, currentView, teams, allPlayers, coaches, tradeHistory, prospects, scouts, picks, teamBudget, coachProfile, leagueState, lastGameResult, season, seasonHistory
-  }), [selectedTeamId, currentView, teams, allPlayers, coaches, tradeHistory, prospects, scouts, picks, teamBudget, coachProfile, leagueState, lastGameResult, season, seasonHistory]);
+    selectedTeamId, currentView, teams, allPlayers, coaches, tradeHistory, prospects, scouts, picks, teamBudget, coachProfile, leagueState, lastGameResult, season, seasonHistory, offseason, retired
+  }), [selectedTeamId, currentView, teams, allPlayers, coaches, tradeHistory, prospects, scouts, picks, teamBudget, coachProfile, leagueState, lastGameResult, season, seasonHistory, offseason, retired]);
   const saves = useFranchiseSave(franchise, selectedTeamId !== null && !loading);
   const [showSaves, setShowSaves] = useState(false);
 
@@ -148,21 +153,57 @@ const App: React.FC = () => {
     setTeams(state.teams); setAllPlayers(state.allPlayers); setCoaches(state.coaches); setTradeHistory(state.tradeHistory);
     setProspects(state.prospects); setScouts(state.scouts); setPicks(state.picks); setTeamBudget(state.teamBudget);
     setCoachProfile(state.coachProfile); setLeagueState(state.leagueState); setLastGameResult(state.lastGameResult);
-    setSeason(state.season); setSeasonHistory(state.seasonHistory);
+    setSeason(state.season); setSeasonHistory(state.seasonHistory); setOffseason(state.offseason); setRetired(state.retired);
     setWeeklyProgressionSummary(null); setInspectingPlayer(null);
     setCurrentView((state.currentView as AppView) in AppView ? (state.currentView as AppView) : AppView.DASHBOARD);
     setSelectedTeamId(state.selectedTeamId);
   };
 
+  /** Stores the league state the offseason engine returned. */
+  const applyStep = (step: Step) => {
+    setAllPlayers(step.league.players); setProspects(step.league.prospects); setPicks(step.league.picks); setRetired(step.league.retired); setOffseason(step.offseason);
+    if (step.offseason.stage === 'draft') setLeagueState(prev => prev.currentPhase === LeaguePhase.OFFSEASON_DRAFT ? prev : { ...prev, currentPhase: LeaguePhase.OFFSEASON_DRAFT });
+  };
+  const offseasonSetup = () => ({ teams: seasonTeams(teams), userTeamId: selectedTeamId! });
+  const currentStep = (): Step | null => offseason ? { league: { players: allPlayers, prospects, picks, retired }, offseason } : null;
+
+  /** Runs one offseason action. Engine refusals come back as a message for the screen. */
+  const runOffseason = (action: (step: Step) => Step): string | null => {
+    const step = currentStep();
+    if (!step) return 'There is no offseason in progress';
+    try { applyStep(action(step)); return null; } catch (e) { if (e instanceof OffseasonError) return e.message; throw e; }
+  };
+
+  /** The offseason is over: the next season starts with the new cap, the new rosters and a fresh schedule. */
+  const finishOffseasonAndStart = () => {
+    const step = currentStep();
+    if (!step || !selectedTeamId) return;
+    const done = finishOffseason(step, offseasonSetup());
+    const next = startNextSeason(season, teams, { ...leagueState, salaryCap: done.cap });
+    setAllPlayers(done.league.players); setProspects(done.league.prospects); setPicks(done.league.picks); setRetired(done.league.retired);
+    setTeamBudget(capSpace(done.league.players.filter(p => p.teamId === selectedTeamId), done.cap, step.offseason.deadCap[selectedTeamId] ?? 0));
+    setOffseason(null);
+    setSeason(next.season); setTeams(next.teams); setLeagueState(next.leagueState); setLastGameResult(null); setWeeklyProgressionSummary(null);
+    setCoachProfile(prev => ({ ...prev, weeklyAgenda: createWeeklyAgenda(1, 'Upcoming Opponent'), completedAgendaDays: 0, opponentPrepScore: 30 }));
+    setCurrentView(AppView.DASHBOARD);
+  };
+
   const nextWeek = () => {
     if (!selectedTeamId) return;
-    // A finished season rolls into the next one.
+    // A finished season goes to the offseason first: aging, contracts, free agency and the draft run there.
     if (season.status === 'complete') {
-      const next = startNextSeason(season, teams, leagueState);
-      setSeason(next.season); setTeams(next.teams); setLeagueState(next.leagueState); setLastGameResult(null);
-      setCoachProfile(prev => ({ ...prev, weeklyAgenda: createWeeklyAgenda(1, 'Upcoming Opponent'), completedAgendaDays: 0, opponentPrepScore: 30 }));
+      if (!offseason) {
+        const started = beginOffseason({
+          league: { players: allPlayers, prospects, picks, retired }, season,
+          setup: { teams: seasonTeams(teams), userTeamId: selectedTeamId }, previousCap: leagueState.salaryCap
+        });
+        applyStep(started);
+        setLeagueState(prev => ({ ...prev, currentPhase: LeaguePhase.OFFSEASON_FA, salaryCap: started.offseason.cap }));
+      }
+      setCurrentView(AppView.OFFSEASON);
       return;
     }
+    if (offseason) { setCurrentView(AppView.OFFSEASON); return; }
 
     // Weekly player progression and development.
     const { updatedPlayers, summary } = advanceWeekProgression(allPlayers, leagueState.week, leagueState.year, teams, selectedTeamId);
@@ -281,6 +322,11 @@ const App: React.FC = () => {
           />
         );
       }
+      case AppView.OFFSEASON: {
+        const step = currentStep();
+        if (!step) return <MatchGate title="No offseason" detail="The offseason opens after the Super Bowl." actionLabel="Open season" onAction={() => setCurrentView(AppView.SEASON)} />;
+        return <OffseasonView step={step} setup={offseasonSetup()} teams={teams} run={runOffseason} onFinish={finishOffseasonAndStart} />;
+      }
       case AppView.SEASON:
         return <SeasonView selectedTeamId={selectedTeamId} teams={teams} season={season} seasonHistory={seasonHistory} currentWeek={leagueState.week} onPlayGame={() => setCurrentView(AppView.MATCH)} />;
       case AppView.DRAFT:
@@ -326,7 +372,7 @@ const App: React.FC = () => {
       <div className="absolute inset-0 grid-lines opacity-20 pointer-events-none"></div>
       <div className="scan-line"></div>
 
-      {selectedTeamId && <Navigation currentView={currentView} setView={setCurrentView} selectedTeamId={selectedTeamId} teams={teams} coachProfile={coachProfile} />}
+      {selectedTeamId && <Navigation currentView={currentView} setView={setCurrentView} selectedTeamId={selectedTeamId} teams={teams} coachProfile={coachProfile} offseasonActive={offseason !== null} />}
       <main className="flex-1 relative overflow-hidden flex flex-col z-10">
         {/* League Status Bar */}
         {selectedTeamId && (() => {
@@ -386,7 +432,7 @@ const App: React.FC = () => {
                 onClick={nextWeek}
                 className="bg-cyan-600 hover:bg-cyan-500 text-white px-4 py-1.5 rounded-none text-xs font-bold font-mono uppercase tracking-wider transition-colors flex items-center gap-2 shadow-[0_0_15px_rgba(8,145,178,0.3)]"
               >
-                {advanceLabel(season, leagueState.week)}
+                {offseason ? 'OPEN OFFSEASON' : season.status === 'complete' ? `BEGIN ${season.year + 1} OFFSEASON` : advanceLabel(season, leagueState.week)}
               </button>
             </div>
           );

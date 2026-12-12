@@ -96,6 +96,7 @@ data/snapshots/         Committed offline data: ratings inputs (and the roster s
 types.ts                Shared domain types (Player, Contract, LeagueState, ...)
 constants.ts            Teams, coaches, draft class, picks, plays
 engine/season/         Season loop: schedule generator, standings, playoffs, week simulation
+engine/offseason/      Offseason: aging, retirement, contract expiry, re-signing, free agency, draft, cap
 components/             One file per screen or modal
 services/               Progression, finance, history, AI, nflverse clients
 utils/                  Cap math helpers
@@ -197,8 +198,24 @@ Franchises persist in the browser (IndexedDB, works offline). Code is in `engine
 - **Advance Week** (`franchise.ts`, `season.ts`): simulates every unplayed game up to the current week with the seeded engine (so a skipped week or an old save is caught up), writes the records, and builds the playoff field after week 18. A game you coach in Gameday is stored as played and never re-simulated.
 - **Standings** (`standings.ts`): record, points, streak, division rank and seeds 1 to 7 per conference. Tiebreakers: head to head (two teams), division record, conference record, point differential, then a seeded draw. Not modelled: strength of victory, strength of schedule, common games.
 - **Playoffs**: wild card (week 19), divisional, conference final, Super Bowl (week 22, neutral site, no home bonus). Seed 1 has a bye, the bracket reseeds each round, a tied playoff game is replayed with a new seed.
-- **After the Super Bowl** the button becomes Start next season: new year, new schedule, records reset. History keeps one line per season. Player aging, the draft, free agency and contract expiry are NOT part of the rollover yet.
+- **After the Super Bowl** the button becomes Start next season: new year, new schedule, records reset. History keeps one line per season. The rollover now goes through the offseason first (see below).
 - Team `record` text is derived from the season; nothing edits it by hand.
+
+## Offseason
+
+`engine/offseason/` runs between two seasons. Pure, seeded TypeScript (no `Math.random`), saved with the franchise (schema version 3). Every assumption lives in `tuning.ts`; every money formula is commented in `market.ts` and `cap.ts`.
+
+| Stage | What happens |
+|---|---|
+| Begin (after the Super Bowl) | Cap grows 6%. Everyone ages one year and progresses (age curve, development trait, noise). Retirement by age and rating (Hall of Fame eligible flagged). Contracts tick down. CPU teams decide on their expiring players. Draft order from the final standings and playoff exit (18 non playoff teams first), picks for three years (traded picks keep their owner), and a 305 player class generated from the league's own rating distribution. |
+| Re-sign | Your expiring players at their asking price and chosen length. Players you leave go to the market. |
+| Free agency | You sign and release (dead cap = unamortised bonus). Five CPU waves: biggest need first, best affordable player, a reserve kept for rookies. Asking prices fall 8% a wave. |
+| Draft | Seven rounds, 224 picks. You pick when on the clock, or sim to your pick or the whole draft. Rookies get a scale contract. Undrafted players go to the market. |
+| Finish | Every team is brought to the positional minimum, CPU teams cut to 53 and under the cap. You cannot start the season over the cap or over 53 players. |
+
+Cap rule: a team's cap used is the top 51 cap hits plus dead cap. Tested: 8 offseasons in a row for a thin (14 per team) and a full (53 per team) league keep rosters between 34 and 53, every CPU team under the cap, the free agent pool bounded, unique ids and a league mean that settles instead of running away.
+
+Known limits (technical debt): the old Draft War Room and Free Agency screens are still mock and local state (the Offseason screen is the real flow); the offline roster file has only about 14 players per team and almost all contracts expire in the first offseason (the full snapshot has about 53 per team); CPU teams pay no dead cap; no compensatory picks, franchise tags, fifth year options, restricted rights or coach and scout contracts; draft order ties ignore strength of schedule; scouting does not yet change what you see of a prospect.
 - Known gaps: in a coached away game the engine still treats the player as the home side, so away games get no home bonus for either team; no injuries in the CPU simulations; neutral weather in simulated games.
 
 ## Match sim engine
