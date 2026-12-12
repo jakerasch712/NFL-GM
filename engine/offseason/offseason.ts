@@ -26,6 +26,7 @@ import { positionQuantiles } from './needs';
 import { OFFSEASON_TUNING as T } from './tuning';
 import { MAX_EVENTS, OffseasonEvent, OffseasonState, RetiredRecord } from './types';
 import { FREE_AGENT, OffseasonError, round2 } from './util';
+import { tradePicks } from './transactions';
 
 export { OffseasonError };
 export interface League { players: Player[]; prospects: DraftProspect[]; picks: DraftPick[]; retired: RetiredRecord[] }
@@ -137,7 +138,7 @@ export const currentAsk = (player: Player, off: OffseasonState) => askFor(player
 /** Signs a free agent for the player's team at his current asking price. */
 export function signFreeAgent(step: Step, setup: Setup, playerId: string, years?: number): Step {
   const { league, offseason: off } = step;
-  need(off.stage === 'freeAgency', 'Free agency is not open');
+  need(off.stage === 'freeAgency' || off.stage === 'ready', 'Free agency is not open');
   const book = new Book(league.players);
   const player = book.get(playerId);
   need(!!player && player.teamId === FREE_AGENT, 'That player is no longer available');
@@ -242,6 +243,16 @@ function finalizeDraft(step: Step, setup: Setup): Step {
 
 import { prospectToPlayer } from './draftClass';
 const prospectAsPlayer = (p: DraftProspect): Player => prospectToPlayer(p, FREE_AGENT, { years: 1, salary: 0, bonus: 0, guaranteed: 0, yearsLeft: 0, totalValue: 0, capHit: 0, deadCap: 0, voidYears: 0, startYear: 0, totalLength: 1 });
+
+/** Trades picks with a CPU team during the offseason. Picks already used in the draft cannot move. */
+export function tradeDraftPicks(step: Step, setup: Setup, otherTeamId: string, give: string[], get: string[]): Step {
+  const { league, offseason: off } = step;
+  const used = new Set(off.draft ? off.draft.order.slice(0, off.draft.index) : []);
+  const picks = tradePicks(league.picks, setup.userTeamId, otherTeamId, give, get, used);
+  const ctx = makeCtx(league, off, setup);
+  ctx.events.push({ kind: 'info', teamId: setup.userTeamId, text: `Pick trade with ${otherTeamId}: ${give.length} picks out, ${get.length} in` });
+  return commit(league, off, new Book(league.players), ctx, {}, { picks });
+}
 
 /** What stops the player from finishing the offseason. Empty means ready. */
 export function readiness(step: Step, setup: Setup): string[] {

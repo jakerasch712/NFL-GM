@@ -96,6 +96,7 @@ data/snapshots/         Committed offline data: ratings inputs (and the roster s
 types.ts                Shared domain types (Player, Contract, LeagueState, ...)
 constants.ts            Teams, coaches, draft class, picks, plays
 engine/season/         Season loop: schedule generator, standings, playoffs, week simulation
+store/                 Single reducer store: the whole franchise, one action per change (franchiseStore.ts)
 engine/offseason/      Offseason: aging, retirement, contract expiry, re-signing, free agency, draft, cap
 components/             One file per screen or modal
 services/               Progression, finance, history, AI, nflverse clients
@@ -215,7 +216,7 @@ Franchises persist in the browser (IndexedDB, works offline). Code is in `engine
 
 Cap rule: a team's cap used is the top 51 cap hits plus dead cap. Tested: 8 offseasons in a row for a thin (14 per team) and a full (53 per team) league keep rosters between 34 and 53, every CPU team under the cap, the free agent pool bounded, unique ids and a league mean that settles instead of running away.
 
-Known limits (technical debt): the old Draft War Room and Free Agency screens are still mock and local state (the Offseason screen is the real flow); the offline roster file has only about 14 players per team and almost all contracts expire in the first offseason (the full snapshot has about 53 per team); CPU teams pay no dead cap; no compensatory picks, franchise tags, fifth year options, restricted rights or coach and scout contracts; draft order ties ignore strength of schedule; scouting does not yet change what you see of a prospect.
+Known limits (technical debt): the weekly in season player progression (`services/progressionService.ts`) still uses `Math.random`, so it runs outside the reducer; in season releases create no tracked dead cap; the offline roster file has only about 14 players per team and almost all contracts expire in the first offseason (the full snapshot has about 53 per team); CPU teams pay no dead cap; no compensatory picks, franchise tags, fifth year options, restricted rights or coach and scout contracts; draft order ties ignore strength of schedule; scouting does not yet change what you see of a prospect.
 - Known gaps: in a coached away game the engine still treats the player as the home side, so away games get no home bonus for either team; no injuries in the CPU simulations; neutral weather in simulated games.
 
 ## Match sim engine
@@ -275,3 +276,8 @@ Details and the full findings list are in the [roadmap](documentation/ROADMAP.md
 ## Disclaimer
 
 This is an unofficial fan project. It is not affiliated with or endorsed by the NFL, its teams, or any data provider. Team and player names are used for identification only.
+
+## Store, Draft Room and Free Agency
+
+- **Single store** (`store/franchiseStore.ts`): `useReducer` in `App.tsx` owns one `FranchiseState` (exactly what the save system writes) plus two unsaved fields (weekly report, last refused action). Actions: `load`, `selectTeam`, `setView`, `patch` (the setter older screens still use), `advance`, `coachedGame`, `offseason` (resign, endResign, sign, release, wave, startDraft, draft, simDraft, tradePicks), `finishOffseason`, `signFreeAgent`. The reducer is pure and tested without a screen (`tests/store.test.ts`, three full years). A refused action leaves the state untouched and sets `actionError`. Team records are rebuilt from the season inside the reducer.
+- **Draft Room** and **Free Agency** screens are now the real flow: the generated class and your real picks, pick trades (CPU accepts when it receives at least 110% of the value it gives), signing with cap and roster limit checks, in season signing at the floor price. Shared parts live in `components/offseason/`. The old Gemini draft advice and mock negotiation were removed from these two screens.

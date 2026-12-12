@@ -213,6 +213,8 @@ Status, 11 December 2026 (season loop): `engine/season/` adds a full 18 week sch
 
 Status, 12 December 2026 (offseason): `engine/offseason/` adds aging, retirement, contract expiry, re-signing, five wave free agency, a seven round draft and cap rules, wired between seasons (schema version 3, 15 new tests including 8 offseason multi season runs for thin and full leagues, browser checked from the Super Bowl to the next kickoff). Open: replace the mock Draft War Room and Free Agency screens, scouting that changes prospect visibility, franchise tags, compensatory picks, coach and scout contracts, CPU dead cap, trades of picks during the draft.
 
+Status, 12 December 2026 (store): single reducer store (`store/franchiseStore.ts`), real Draft Room and Free Agency screens with pick trades and in season signing, 7 new tests (108 total). Open: seed the weekly progression service and move it into the reducer, split the reducer by slice when it grows, dead cap outside the offseason, scouting that changes prospect visibility.
+
 Done when: a full season can be simulated headless from a seed and reproduce exactly.
 
 ### Phase 4: Depth and reach

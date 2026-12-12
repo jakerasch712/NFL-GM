@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useReducer, useRef, SetStateAction } from 'react';
 import Navigation from './components/Navigation';
 import Dashboard from './components/Dashboard';
 import RosterView from './components/RosterView';
@@ -29,7 +29,8 @@ import { Sparkles, TrendingUp, Award, Crown } from 'lucide-react';
 import SaveManager, { SaveStatusBadge } from './components/SaveManager';
 import { useFranchiseSave } from './hooks/useFranchiseSave';
 import { FranchiseState } from './engine/save';
-import { beginOffseason, capSpace, finishOffseason, OffseasonError, OffseasonState, RetiredRecord, Step } from './engine/offseason';
+import { Step } from './engine/offseason';
+import { Action, createInitialState, franchiseReducer, PatchKey, PatchValues } from './store/franchiseStore';
 import { CALIBRATION } from './engine/calibrationData';
 import {
   advanceFranchise, advanceLabel, applyRecords, buildSimLeague, computeStandings, createSeason, gameFor, recordCoachedResult, SeasonState,
@@ -37,19 +38,33 @@ import {
 } from './engine/season';
 
 const App: React.FC = () => {
-  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
-  const [currentView, setCurrentView] = useState<AppView>(AppView.DASHBOARD);
-  const [teams, setTeams] = useState<Record<string, any>>(TEAMS_DB);
-  const [allPlayers, setAllPlayers] = useState<Player[]>(MOCK_PLAYERS);
-  const [lastGameResult, setLastGameResult] = useState<LastGameResult | null>(null);
+  // The single store: one reducer owns the whole franchise (the object the save system writes). See store/franchiseStore.ts.
+  const [store, dispatch] = useReducer(franchiseReducer, undefined, createInitialState);
+  const franchise = store.franchise;
+  const {
+    selectedTeamId, currentView, teams, allPlayers, coaches, tradeHistory, prospects, scouts, picks, coachProfile, leagueState, lastGameResult,
+    season, seasonHistory, offseason, retired
+  } = franchise;
+  const weeklyProgressionSummary = store.weeklySummary;
+
+  // Setters in the shape the older screens expect. Each one is one `patch` action on the store.
+  const set = useMemo(() => {
+    const make = <K extends PatchKey>(key: K) => (update: SetStateAction<PatchValues[K]>) => dispatch({ type: 'patch', key, update } as Action);
+    return {
+      teams: make('teams'), allPlayers: make('allPlayers'), coaches: make('coaches'), tradeHistory: make('tradeHistory'), prospects: make('prospects'),
+      scouts: make('scouts'), picks: make('picks'), coachProfile: make('coachProfile'), leagueState: make('leagueState'), seasonHistory: make('seasonHistory')
+    };
+  }, []);
+  const setCurrentView = (view: AppView) => dispatch({ type: 'setView', view });
+
+  // Screen only state: nothing here is saved.
   const [coachOfficeInitialTab, setCoachOfficeInitialTab] = useState<'agenda' | 'skills' | 'press' | 'philosophy' | 'security'>('agenda');
-  const [coaches, setCoaches] = useState<Coach[]>(MOCK_COACHES);
-  const [tradeHistory, setTradeHistory] = useState<TradeRecord[]>([]);
+  const [inspectingPlayer, setInspectingPlayer] = useState<Player | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showSaves, setShowSaves] = useState(false);
   // Set once a save is loaded, so the startup league fetch cannot overwrite it.
   const loadedSaveRef = useRef(false);
 
-  
   useEffect(() => {
     const initData = async () => {
       setLoading(true);
@@ -60,7 +75,7 @@ const App: React.FC = () => {
         ]);
         
         if (nflTeams && nflTeams.length > 0 && !loadedSaveRef.current) {
-          setTeams(prev => {
+          set.teams(prev => {
             const newTeams = { ...prev };
             nflTeams.forEach(nt => {
               if (newTeams[nt.team_abbr]) {
@@ -88,10 +103,10 @@ const App: React.FC = () => {
         const storedLeague = await rosterService.fetchStoredLeague();
         // A save the user loaded while this was running wins over the freshly fetched league.
         if (loadedSaveRef.current) return;
-        setAllPlayers(ensureFullTeamRosters(seedLeagueRosters(basePlayers, storedLeague)));
+        set.allPlayers(ensureFullTeamRosters(seedLeagueRosters(basePlayers, storedLeague)));
         // Use the real league salary cap when the contract source reported one.
         const liveCap = storedLeague.find(t => t.salaryCapM)?.salaryCapM;
-        if (liveCap) setLeagueState(prev => ({ ...prev, salaryCap: liveCap }));
+        if (liveCap) set.leagueState(prev => ({ ...prev, salaryCap: liveCap }));
       } catch (err) {
         console.warn('Initialization using default local databases:', err);
       } finally {
@@ -101,37 +116,9 @@ const App: React.FC = () => {
     initData();
   }, []);
   
-  // Global State
-  const [prospects, setProspects] = useState<DraftProspect[]>(DRAFT_CLASS);
-  const [scouts, setScouts] = useState<Scout[]>(MOCK_SCOUTS);
-  const [picks, setPicks] = useState<DraftPick[]>(INITIAL_PICKS);
-  const [teamBudget, setTeamBudget] = useState(255.4); // Cap space in millions
-  const [weeklyProgressionSummary, setWeeklyProgressionSummary] = useState<ProgressionWeekSummary | null>(null);
-  const [inspectingPlayer, setInspectingPlayer] = useState<Player | null>(null);
-  const [coachProfile, setCoachProfile] = useState<HeadCoachProfile>(INITIAL_HEAD_COACH_PROFILE);
-  const [leagueState, setLeagueState] = useState<LeagueState>({
-    currentPhase: LeaguePhase.REGULAR_SEASON,
-    week: 1,
-    year: 2027,
-    salaryCap: 255.4,
-    difficulty: 'Simulation'
-  });
-  // The season: schedule, scores and playoff bracket. Team records are derived from it.
-  const [season, setSeason] = useState<SeasonState>(() => createSeason(2027, seasonTeams(TEAMS_DB)));
-  const [seasonHistory, setSeasonHistory] = useState<SeasonSummary[]>([]);
-  // The offseason in progress (null during a season) and the players who retired.
-  const [offseason, setOffseason] = useState<OffseasonState | null>(null);
-  const [retired, setRetired] = useState<RetiredRecord[]>([]);
-
   // ----- Save system -----
-  const franchise: FranchiseState = useMemo(() => ({
-    selectedTeamId, currentView, teams, allPlayers, coaches, tradeHistory, prospects, scouts, picks, teamBudget, coachProfile, leagueState, lastGameResult, season, seasonHistory, offseason, retired
-  }), [selectedTeamId, currentView, teams, allPlayers, coaches, tradeHistory, prospects, scouts, picks, teamBudget, coachProfile, leagueState, lastGameResult, season, seasonHistory, offseason, retired]);
   const saves = useFranchiseSave(franchise, selectedTeamId !== null && !loading);
-  const [showSaves, setShowSaves] = useState(false);
 
-  // Team records are never edited by hand: they are rebuilt from the season whenever it changes.
-  useEffect(() => { setTeams(prev => applyRecords(prev, season)); }, [season]);
   const scheduleMatches: ScheduleMatch[] = useMemo(() => season.games.map(g => ({
     week: g.week, homeTeamId: g.homeId, awayTeamId: g.awayId, isCompleted: g.played,
     score: g.played ? { home: g.homeScore!, away: g.awayScore! } : undefined
@@ -142,98 +129,27 @@ const App: React.FC = () => {
   );
   /** The player's scheduled game this week, or undefined on a bye or once out of the playoffs. */
   const userGame = selectedTeamId ? gameFor(season, selectedTeamId, leagueState.week) : undefined;
-  /** Stores the score of a game the player coached. Safe to call twice for the same game. */
-  const recordCoachedGame = (result: LastGameResult) => {
-    if (!selectedTeamId) return;
-    setSeason(prev => recordCoachedResult(prev, selectedTeamId, result.week, result.userScore, result.opponentScore));
-  };
 
   const applyFranchise = (state: FranchiseState) => {
     loadedSaveRef.current = true;
-    setTeams(state.teams); setAllPlayers(state.allPlayers); setCoaches(state.coaches); setTradeHistory(state.tradeHistory);
-    setProspects(state.prospects); setScouts(state.scouts); setPicks(state.picks); setTeamBudget(state.teamBudget);
-    setCoachProfile(state.coachProfile); setLeagueState(state.leagueState); setLastGameResult(state.lastGameResult);
-    setSeason(state.season); setSeasonHistory(state.seasonHistory); setOffseason(state.offseason); setRetired(state.retired);
-    setWeeklyProgressionSummary(null); setInspectingPlayer(null);
-    setCurrentView((state.currentView as AppView) in AppView ? (state.currentView as AppView) : AppView.DASHBOARD);
-    setSelectedTeamId(state.selectedTeamId);
+    setInspectingPlayer(null);
+    dispatch({ type: 'load', state: { ...state, currentView: (state.currentView as AppView) in AppView ? state.currentView : AppView.DASHBOARD } });
   };
 
-  /** Stores the league state the offseason engine returned. */
-  const applyStep = (step: Step) => {
-    setAllPlayers(step.league.players); setProspects(step.league.prospects); setPicks(step.league.picks); setRetired(step.league.retired); setOffseason(step.offseason);
-    if (step.offseason.stage === 'draft') setLeagueState(prev => prev.currentPhase === LeaguePhase.OFFSEASON_DRAFT ? prev : { ...prev, currentPhase: LeaguePhase.OFFSEASON_DRAFT });
-  };
   const offseasonSetup = () => ({ teams: seasonTeams(teams), userTeamId: selectedTeamId! });
   const currentStep = (): Step | null => offseason ? { league: { players: allPlayers, prospects, picks, retired }, offseason } : null;
 
-  /** Runs one offseason action. Engine refusals come back as a message for the screen. */
-  const runOffseason = (action: (step: Step) => Step): string | null => {
-    const step = currentStep();
-    if (!step) return 'There is no offseason in progress';
-    try { applyStep(action(step)); return null; } catch (e) { if (e instanceof OffseasonError) return e.message; throw e; }
-  };
-
-  /** The offseason is over: the next season starts with the new cap, the new rosters and a fresh schedule. */
-  const finishOffseasonAndStart = () => {
-    const step = currentStep();
-    if (!step || !selectedTeamId) return;
-    const done = finishOffseason(step, offseasonSetup());
-    const next = startNextSeason(season, teams, { ...leagueState, salaryCap: done.cap });
-    setAllPlayers(done.league.players); setProspects(done.league.prospects); setPicks(done.league.picks); setRetired(done.league.retired);
-    setTeamBudget(capSpace(done.league.players.filter(p => p.teamId === selectedTeamId), done.cap, step.offseason.deadCap[selectedTeamId] ?? 0));
-    setOffseason(null);
-    setSeason(next.season); setTeams(next.teams); setLeagueState(next.leagueState); setLastGameResult(null); setWeeklyProgressionSummary(null);
-    setCoachProfile(prev => ({ ...prev, weeklyAgenda: createWeeklyAgenda(1, 'Upcoming Opponent'), completedAgendaDays: 0, opponentPrepScore: 30 }));
-    setCurrentView(AppView.DASHBOARD);
-  };
-
+  /** Advance Week. The weekly development uses the older progression service (random), so it runs here and its result goes to the store. */
   const nextWeek = () => {
     if (!selectedTeamId) return;
-    // A finished season goes to the offseason first: aging, contracts, free agency and the draft run there.
-    if (season.status === 'complete') {
-      if (!offseason) {
-        const started = beginOffseason({
-          league: { players: allPlayers, prospects, picks, retired }, season,
-          setup: { teams: seasonTeams(teams), userTeamId: selectedTeamId }, previousCap: leagueState.salaryCap
-        });
-        applyStep(started);
-        setLeagueState(prev => ({ ...prev, currentPhase: LeaguePhase.OFFSEASON_FA, salaryCap: started.offseason.cap }));
-      }
-      setCurrentView(AppView.OFFSEASON);
-      return;
-    }
-    if (offseason) { setCurrentView(AppView.OFFSEASON); return; }
-
-    // Weekly player progression and development.
+    if (season.status === 'complete' || offseason) { dispatch({ type: 'advance', progression: null }); return; }
     const { updatedPlayers, summary } = advanceWeekProgression(allPlayers, leagueState.week, leagueState.year, teams, selectedTeamId);
-    setAllPlayers(updatedPlayers);
-    setWeeklyProgressionSummary(summary);
-
-    // The season engine plays every game of the week the player did not coach, then sets up the next stage.
-    const out = advanceFranchise({
-      season, teams, leagueState, seasonHistory, selectedTeamId, league: buildSimLeague(updatedPlayers, CALIBRATION)
-    });
-    setSeason(out.season);
-    setSeasonHistory(out.seasonHistory);
-    setLeagueState(out.leagueState);
-    if (out.userResult) setLastGameResult(out.userResult);
-
-    // New weekly agenda against the real next opponent.
-    const opponent = out.nextOpponentId ? teams[out.nextOpponentId] : null;
-    setCoachProfile(prev => ({
-      ...prev,
-      weeklyAgenda: createWeeklyAgenda(out.leagueState.week, opponent ? `${opponent.city} ${opponent.name}` : 'No game this week'),
-      completedAgendaDays: 0,
-      opponentPrepScore: 30,
-      coachPoints: prev.coachPoints + 75,
-      totalCpEarned: prev.totalCpEarned + 75
-    }));
+    dispatch({ type: 'advance', progression: { players: updatedPlayers, summary } });
   };
 
   const renderView = () => {
     if (!selectedTeamId) {
-      return <TeamSelection onSelect={async id => { await saves.archiveAutosave().catch(() => undefined); setSelectedTeamId(id); }} teams={teams} latestSave={saves.slots[0] ?? null} onContinue={async () => { const save = await saves.latestSave(); if (save) applyFranchise(save.state); }} onOpenSaves={() => setShowSaves(true)} />;
+      return <TeamSelection onSelect={async id => { await saves.archiveAutosave().catch(() => undefined); dispatch({ type: 'selectTeam', teamId: id }); }} teams={teams} latestSave={saves.slots[0] ?? null} onContinue={async () => { const save = await saves.latestSave(); if (save) applyFranchise(save.state); }} onOpenSaves={() => setShowSaves(true)} />;
     }
 
     switch (currentView) {
@@ -243,9 +159,9 @@ const App: React.FC = () => {
             selectedTeamId={selectedTeamId}
             teams={teams}
             coachProfile={coachProfile}
-            setCoachProfile={setCoachProfile}
+            setCoachProfile={set.coachProfile}
             allPlayers={allPlayers}
-            setAllPlayers={setAllPlayers}
+            setAllPlayers={set.allPlayers}
             currentWeek={leagueState.week}
             lastGameResult={lastGameResult}
             initialTab={coachOfficeInitialTab}
@@ -258,18 +174,18 @@ const App: React.FC = () => {
       case AppView.DASHBOARD:
         return <Dashboard selectedTeamId={selectedTeamId} leaguePhase={leagueState.currentPhase} currentWeek={leagueState.week} teams={teams} allPlayers={allPlayers} schedule={scheduleMatches} pointDiff={pointDiff} />;
       case AppView.ROSTER:
-        return <RosterView selectedTeamId={selectedTeamId} allPlayers={allPlayers} setAllPlayers={setAllPlayers} teams={teams} />;
+        return <RosterView selectedTeamId={selectedTeamId} allPlayers={allPlayers} setAllPlayers={set.allPlayers} teams={teams} />;
       case AppView.FREE_AGENCY:
-        return <FreeAgency selectedTeamId={selectedTeamId} allPlayers={allPlayers} setAllPlayers={setAllPlayers} />;
+        return <FreeAgency userTeamId={selectedTeamId} allPlayers={allPlayers} cap={leagueState.salaryCap} step={currentStep()} dispatch={dispatch} error={store.actionError} />;
       case AppView.TRADE_CENTER:
         return (
           <TradeCenter 
             selectedTeamId={selectedTeamId} 
             allPlayers={allPlayers} 
-            setAllPlayers={setAllPlayers}
+            setAllPlayers={set.allPlayers}
             teams={teams} 
             tradeHistory={tradeHistory}
-            setTradeHistory={setTradeHistory}
+            setTradeHistory={set.tradeHistory}
             currentWeek={leagueState.week}
           />
         );
@@ -279,7 +195,7 @@ const App: React.FC = () => {
             selectedTeamId={selectedTeamId} 
             currentWeek={leagueState.week} 
             allPlayers={allPlayers} 
-            setAllPlayers={setAllPlayers}
+            setAllPlayers={set.allPlayers}
             teams={teams} 
             schedule={scheduleMatches}
           />
@@ -303,19 +219,17 @@ const App: React.FC = () => {
             selectedTeamId={selectedTeamId}
             currentWeek={leagueState.week}
             allPlayers={allPlayers}
-            setAllPlayers={setAllPlayers}
+            setAllPlayers={set.allPlayers}
             teams={teams}
-            setTeams={setTeams}
+            setTeams={set.teams}
             setView={setCurrentView}
             coachProfile={coachProfile}
-            setCoachProfile={setCoachProfile}
+            setCoachProfile={set.coachProfile}
             onCompleteGame={(result) => {
-              recordCoachedGame(result);
-              setLastGameResult(result);
+              dispatch({ type: 'coachedGame', result });
             }}
             onGoToPressConference={(result) => {
-              recordCoachedGame(result);
-              setLastGameResult(result);
+              dispatch({ type: 'coachedGame', result });
               setCoachOfficeInitialTab('press');
               setCurrentView(AppView.COACH_OFFICE);
             }}
@@ -325,32 +239,24 @@ const App: React.FC = () => {
       case AppView.OFFSEASON: {
         const step = currentStep();
         if (!step) return <MatchGate title="No offseason" detail="The offseason opens after the Super Bowl." actionLabel="Open season" onAction={() => setCurrentView(AppView.SEASON)} />;
-        return <OffseasonView step={step} setup={offseasonSetup()} teams={teams} run={runOffseason} onFinish={finishOffseasonAndStart} />;
+        return <OffseasonView step={step} setup={offseasonSetup()} teams={teams} error={store.actionError} onOp={op => dispatch({ type: 'offseason', ...op })} onFinish={() => dispatch({ type: 'finishOffseason' })} />;
       }
       case AppView.SEASON:
         return <SeasonView selectedTeamId={selectedTeamId} teams={teams} season={season} seasonHistory={seasonHistory} currentWeek={leagueState.week} onPlayGame={() => setCurrentView(AppView.MATCH)} />;
       case AppView.DRAFT:
         return (
-          <DraftRoom 
-            selectedTeamId={selectedTeamId}
-            prospects={prospects} 
-            setProspects={setProspects} 
-            picks={picks} 
-            setPicks={setPicks} 
-            teams={teams}
-            allPlayers={allPlayers}
-          />
+          <DraftRoom userTeamId={selectedTeamId} teams={teams} prospects={prospects} picks={picks} step={currentStep()} setup={offseasonSetup()} dispatch={dispatch} error={store.actionError} />
         );
       case AppView.STAFF:
-        return <StaffView selectedTeamId={selectedTeamId} coaches={coaches} setCoaches={setCoaches} teams={teams} />;
+        return <StaffView selectedTeamId={selectedTeamId} coaches={coaches} setCoaches={set.coaches} teams={teams} />;
       case AppView.SCOUTING:
         return (
           <ScoutingView 
             selectedTeamId={selectedTeamId}
             prospects={prospects} 
-            setProspects={setProspects} 
+            setProspects={set.prospects} 
             scouts={scouts} 
-            setScouts={setScouts} 
+            setScouts={set.scouts} 
           />
         );
       case AppView.HALL_OF_FAME:
@@ -372,7 +278,7 @@ const App: React.FC = () => {
       <div className="absolute inset-0 grid-lines opacity-20 pointer-events-none"></div>
       <div className="scan-line"></div>
 
-      {selectedTeamId && <Navigation currentView={currentView} setView={setCurrentView} selectedTeamId={selectedTeamId} teams={teams} coachProfile={coachProfile} offseasonActive={offseason !== null} />}
+      {selectedTeamId && <Navigation currentView={currentView as AppView} setView={setCurrentView} selectedTeamId={selectedTeamId} teams={teams} coachProfile={coachProfile} offseasonActive={offseason !== null} />}
       <main className="flex-1 relative overflow-hidden flex flex-col z-10">
         {/* League Status Bar */}
         {selectedTeamId && (() => {
@@ -418,7 +324,7 @@ const App: React.FC = () => {
                 {/* Latest Weekly Progression Summary button */}
                 {weeklyProgressionSummary && (
                   <button
-                    onClick={() => setWeeklyProgressionSummary(weeklyProgressionSummary)}
+                    onClick={() => undefined}
                     className="flex items-center gap-1.5 px-3 py-1 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-mono font-bold hover:bg-emerald-500/20 transition-all"
                   >
                     <TrendingUp size={13} />
@@ -446,7 +352,7 @@ const App: React.FC = () => {
         {weeklyProgressionSummary && (
           <WeeklyProgressionReportModal
             summary={weeklyProgressionSummary}
-            onClose={() => setWeeklyProgressionSummary(null)}
+            onClose={() => dispatch({ type: 'dismissSummary' })}
             onSelectPlayer={(p) => {
               setInspectingPlayer(p);
             }}
@@ -460,7 +366,7 @@ const App: React.FC = () => {
             player={inspectingPlayer}
             onClose={() => setInspectingPlayer(null)}
             onUpdatePlayer={(updated) => {
-              setAllPlayers(prev => prev.map(p => p.id === updated.id ? updated : p));
+              set.allPlayers(prev => prev.map(p => p.id === updated.id ? updated : p));
               setInspectingPlayer(updated);
             }}
             team={teams[selectedTeamId] || TEAMS_DB[selectedTeamId]}

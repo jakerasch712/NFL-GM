@@ -42,6 +42,8 @@ export const OFFSEASON_TUNING = {
   /** A free agent's asking price falls this much per free agency wave it stays unsigned, down to the floor. */
   /** Cap a CPU team keeps unspent (millions) so it can always sign minimum salary depth to reach the positional minimum. */
   cpuCapHeadroom: 3,
+  /** A CPU team trades picks only when it receives at least this multiple of the value it gives. */
+  pickTradeMargin: 1.1,
   askDecayPerWave: 0.08,
   askFloor: 0.6,
   faWaves: 5,
