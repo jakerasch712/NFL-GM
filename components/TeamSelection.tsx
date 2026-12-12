@@ -5,9 +5,13 @@ import { Shield, TrendingUp, Users, Trophy } from 'lucide-react';
 interface TeamSelectionProps {
   onSelect: (teamId: string) => void;
   teams: Record<string, any>;
+  /** Newest save, offered as a one tap continue. */
+  latestSave?: { name: string; savedAt: string; summary: { teamName: string; year: number; week: number } } | null;
+  onContinue?: () => void;
+  onOpenSaves?: () => void;
 }
 
-const TeamSelection: React.FC<TeamSelectionProps> = ({ onSelect, teams: teamsMap }) => {
+const TeamSelection: React.FC<TeamSelectionProps> = ({ onSelect, teams: teamsMap, latestSave, onContinue, onOpenSaves }) => {
   const teams = Object.values(teamsMap);
 
   return (
@@ -19,6 +23,18 @@ const TeamSelection: React.FC<TeamSelectionProps> = ({ onSelect, teams: teamsMap
             NFL_HC_2027 // NODE_ESTABLISHMENT_PROTOCOL
           </p>
         </header>
+
+        <div className="flex flex-wrap gap-3 justify-center mb-4">
+          {latestSave && onContinue && (
+            <button onClick={onContinue} className="min-h-[56px] px-6 border border-emerald-500/50 bg-emerald-500/10 text-emerald-400 font-mono font-bold text-sm uppercase tracking-wider text-left">
+              CONTINUE // {latestSave.summary.teamName} // {latestSave.summary.year} WK {latestSave.summary.week}
+              <span className="block text-[10px] text-emerald-600">{new Date(latestSave.savedAt).toLocaleString()}</span>
+            </button>
+          )}
+          {onOpenSaves && (
+            <button onClick={onOpenSaves} className="min-h-[56px] px-6 border border-slate-600 text-slate-300 font-mono font-bold text-sm uppercase tracking-wider">LOAD / IMPORT SAVE</button>
+          )}
+        </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-px bg-[#1a222e]">
           {teams.map((team) => (

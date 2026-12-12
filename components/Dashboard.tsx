@@ -2,8 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Calendar, TrendingUp, AlertCircle, Activity, Trophy, ChevronDown, MapPin, UserCheck, HelpCircle, Newspaper, Award, Flame, DollarSign, X, ShieldAlert, Info, ExternalLink, ChevronRight, HeartPulse, Mic, MessageSquare, CheckCircle2, Zap, BarChart3, Users, LineChart as LineChartIcon, Sliders, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import { BarChart, Bar, LineChart, Line, AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, CartesianGrid, Legend, ReferenceLine } from 'recharts';
 import { TEAMS_DB, MOCK_PLAYERS } from '../constants';
-import { LeaguePhase, Player, Position } from '../types';
-import { SCHEDULE_2027 } from '../schedule';
+import { LeaguePhase, Player, Position, ScheduleMatch } from '../types';
 
 interface DashboardProps {
   selectedTeamId: string;
@@ -11,9 +10,14 @@ interface DashboardProps {
   currentWeek: number;
   teams: Record<string, any>;
   allPlayers: Player[];
+  /** The season's games (regular season and playoffs). Comes from the season state in App. */
+  schedule: ScheduleMatch[];
+  /** Points for minus points against per team, for the standings. */
+  pointDiff?: Record<string, number>;
 }
 
-const Dashboard: React.FC<DashboardProps> = ({ selectedTeamId, leaguePhase, currentWeek, teams, allPlayers }) => {
+const Dashboard: React.FC<DashboardProps> = ({ selectedTeamId, leaguePhase, currentWeek, teams, allPlayers, schedule: SCHEDULE_2027, pointDiff = {} }) => {
+  const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
   const [leaderboardCategory, setLeaderboardCategory] = useState<'passing' | 'rushing' | 'sacks'>('passing');
   const [efficiencyViewMode, setEfficiencyViewMode] = useState<'dual_line' | 'area_spread' | 'net_margin'>('dual_line');
   const [showCapToast, setShowCapToast] = useState(true);
@@ -79,7 +83,7 @@ const Dashboard: React.FC<DashboardProps> = ({ selectedTeamId, leaguePhase, curr
         team: t.id,
         w: parseInt(t.record ? t.record.split('-')[0] : '0') || 0,
         l: parseInt(t.record ? t.record.split('-')[1] : '0') || 0,
-        diff: '+0'
+        diff: signed(pointDiff[t.id] ?? 0)
       })).sort((a, b) => b.w - a.w)
     };
   };
@@ -143,7 +147,7 @@ const Dashboard: React.FC<DashboardProps> = ({ selectedTeamId, leaguePhase, curr
         winPct,
         record: t.record || '0-0',
         logo: t.logo,
-        diff: wins >= losses ? `+${(wins - losses) * 7}` : `-${(losses - wins) * 7}`
+        diff: signed(pointDiff[t.id] ?? 0)
       };
     });
 

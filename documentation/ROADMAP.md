@@ -28,8 +28,8 @@ Reviewed 14 November 2026 against commit `5d09d4a` (46 files, about 18,800 lines
 | 6 | Roster data is LLM generated: overall, age, archetype, salary, cap hit | `server.ts` prompts, `geminiService.ts` | Different output every sync, not traceable, cap totals not real |
 | 7 | Scraped page is cut at 15,000 characters and the preview shows 18 players | `server.ts`, `FirecrawlRosterModal.tsx` | A 53 man roster cannot come through intact |
 | 8 | Sync replaces the whole team with new random IDs | `RosterView.tsx` `onApplyRoster` | Progression, morale, stats, and depth chart links are lost |
-| 9 | nflverse players get `70 + random(25)` overall on every load | `nflverseService.ts` `parseRosters` | The league is different on each launch |
-| 10 | Roster season is pinned to 2024 while the game year is 2027 | `nflverseService.ts`, `App.tsx` | Stale rosters (the curated file still has 2024 era teams) |
+| 9 | nflverse players get `70 + random(25)` overall on every load | `nflverseService.ts` `parseRosters` | The league is different on each launch. **Fixed 11 December 2026**: stable per player ID (still a placeholder) |
+| 10 | Roster season is pinned to 2024 while the game year is 2027 | `nflverseService.ts`, `App.tsx` | Stale rosters (the curated file still has 2024 era teams). **Fixed 11 December 2026**: server resolves the newest roster season |
 | 11 | Simulation and rules live in components | `MatchSim.tsx` (1,737 lines), `Dashboard.tsx` (1,710) | Not testable, not reusable, hard to balance |
 | 12 | Unseeded `Math.random` in 41 places | Across services and components | No reproducible sims, no replay, no fair tests |
 
@@ -199,6 +199,10 @@ Done when: all 32 teams load real 2026 rosters with stable IDs, identical on eve
 
 Done when: reload restores the exact franchise state.
 
+Status, 11 December 2026: IndexedDB persistence, autosave with a previous generation, slots, export and import, schema versions with migrations are built (`engine/save/`, 8 tests, browser checked: reload restores the week and team). Still open: the single reducer store (state is still 15 `useState` hooks gathered into one snapshot in `App.tsx`), saving a match in progress, cloud sync and multi device conflict handling, save size growth (about 1,700 players per snapshot).
+
+Status, 11 December 2026 (season loop): `engine/season/` adds a full 18 week schedule, standings with seeding, playoffs, a champion and a next season rollover, all driven by the seeded engine (schema version 2, 17 new tests, browser checked through a full season). Open: injuries in simulated games; real tiebreaker depth; home field for coached away games.
+
 ### Phase 3: Engine extraction
 
 - Create `engine/` with pure modules: play resolution, game sim, cap, progression, draft, trade value.
@@ -206,6 +210,8 @@ Done when: reload restores the exact franchise state.
 - Components call the engine and render results only.
 - Merge duplicate cap logic into one module. Delete or wire the unused services.
 - Add simulation tests: score distributions, cap invariants, season level balance checks.
+
+Status, 12 December 2026 (offseason): `engine/offseason/` adds aging, retirement, contract expiry, re-signing, five wave free agency, a seven round draft and cap rules, wired between seasons (schema version 3, 15 new tests including 8 offseason multi season runs for thin and full leagues, browser checked from the Super Bowl to the next kickoff). Open: replace the mock Draft War Room and Free Agency screens, scouting that changes prospect visibility, franchise tags, compensatory picks, coach and scout contracts, CPU dead cap, trades of picks during the draft.
 
 Done when: a full season can be simulated headless from a seed and reproduce exactly.
 
@@ -260,3 +266,12 @@ Done when: a full season can be simulated headless from a seed and reproduce exa
 
 - Technical: Phase 0 merged, then one team (pick a test club) loading from `GET /api/rosters/:team` through the new pipeline with tests.
 - Product: decide the contract source (A, B, or C above) and whether the game targets the live 2026 season or the fictional 2027 season.
+
+## Update, 11 December 2026: nflverse server side fetch and sim calibration
+
+- The teams and schedules URLs the client used (`teams/teams.csv`, `schedules/schedules_<year>.csv`) return 404. The real files are `teams/teams_colors_logos.csv` and `schedules/games.csv`, so both fetches had been failing silently. The client also imported cut, inactive and developmental players and left the Rams (`LA`) on an unknown team. All fixed.
+- nflverse is now fetched by the server (`server/providers/nflverse.ts`, `/api/nflverse/*`) with a disk cache and stale on error fallback.
+- `scripts/etl/pbp_calibration.py` builds `data/snapshots/sim-calibration.json`.
+- The seeded match sim engine is built in `engine/sim/` (see README, Match sim engine) with `npm run sim:backtest` and 8 engine tests. Calibration issues the backtest found and fixed: nflverse `no_play` rows and scrambles flagged as passes distorted rates, real gain tables were capped at the goal line twice, 3rd down throws and sacks differ from 1st down, drive targets must include kneels and spikes, penalty rate used the wrong snap count.
+- Technical debt: assumed tuning values in `engine/sim/tuning.ts` (rating effects, target shares, CPU late game rules), no timeouts, no kickoff return or special teams fumbles, two point conversions not situational, no 3rd and long checkdown model (punt share 2.6 points high), score spread too narrow for identical teams, `MatchSim.tsx` timeouts and the red flag challenge are still screen side rules (the engine has no timeouts).
+- `MatchSim.tsx` now runs on the engine (`engine/sim/session.ts`, 5 tests): no `Math.random` left in the match code, weather, composure and coach perks enter as conditions and rating points. Next milestone: the save system, then engine owned timeouts. Open items: run and pass rates by game state beyond neutral situations, kickoff and return tables, play call to yards models by personnel (needs FTN charting data).

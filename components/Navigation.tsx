@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, Users, ClipboardList, Play, Briefcase, ShoppingBag, ArrowLeftRight, Shield, Zap, Microscope, LogOut, Award, Crown, Calendar } from 'lucide-react';
+import { LayoutDashboard, Users, ClipboardList, Play, Briefcase, ShoppingBag, ArrowLeftRight, Shield, Zap, Microscope, LogOut, Award, Crown, Calendar, Repeat } from 'lucide-react';
 import { AppView, HeadCoachProfile } from '../types';
 import { TEAMS_DB } from '../constants';
 
@@ -9,13 +9,17 @@ interface NavigationProps {
   selectedTeamId: string;
   teams: Record<string, any>;
   coachProfile?: HeadCoachProfile;
+  /** Shows the Offseason entry while an offseason is in progress. */
+  offseasonActive?: boolean;
 }
 
-const Navigation: React.FC<NavigationProps> = ({ currentView, setView, selectedTeamId, teams, coachProfile }) => {
+const Navigation: React.FC<NavigationProps> = ({ currentView, setView, selectedTeamId, teams, coachProfile, offseasonActive }) => {
   const team = teams[selectedTeamId] || TEAMS_DB[selectedTeamId];
   const navItems = [
     { id: AppView.COACH_OFFICE, label: 'Coach Office & Agenda', icon: Crown, badge: coachProfile ? `${coachProfile.coachPoints} CP` : undefined },
     { id: AppView.DASHBOARD, label: 'HQ Dashboard', icon: LayoutDashboard },
+    { id: AppView.SEASON, label: 'Season & Standings', icon: Calendar },
+    ...(offseasonActive ? [{ id: AppView.OFFSEASON, label: 'Offseason', icon: Repeat }] : []),
     { id: AppView.GAMEPLAN, label: 'Gameplan & Prep', icon: ClipboardList },
     { id: AppView.MATCH, label: 'Gameday Sideline', icon: Play },
     { id: AppView.ROSTER, label: 'Roster & Depth', icon: Users },
